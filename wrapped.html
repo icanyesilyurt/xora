@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>XORA Wrapped 2026</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="wrapped.css">
+</head>
+<body>
+<header class="topbar">
+  <a href="index.html" class="logo">XO<span>RA</span></a>
+  <nav class="topnav">
+    <a href="credits.html" class="pill credits-pill">⚡ <b id="creditVal">0</b></a>
+    <a href="profile.html" class="pill" data-i18n="nav_profile">Profil</a>
+    <button type="button" class="pill lang-btn" id="langBtn">EN</button>
+  </nav>
+</header>
+<main class="page wrapped-page">
+  <section class="wrapped-hero">
+    <span>XORA · 2026</span>
+    <h1>Wrapped</h1>
+    <p id="wrapped-intro">X’teki yılın sekiz koleksiyon kartında.</p>
+    <form id="wrapped-form">
+      <label for="wrapped-handle" id="wrapped-handle-label">X kullanıcı adı</label>
+      <input class="handle-input" id="wrapped-handle" required maxlength="16" pattern="@?[A-Za-z0-9_]{1,15}" autocomplete="off" dir="ltr" placeholder="@handle">
+      <label for="wrapped-analysis-lang" id="wrapped-lang-label">Analiz dili</label>
+      <select id="wrapped-analysis-lang"></select>
+      <button class="btn" id="wrapped-submit">Wrapped’ı aç</button>
+    </form>
+    <p id="wrapped-status" role="status"></p>
+    <button class="btn" id="wrapped-pay" hidden></button>
+  </section>
+  <section id="wrapped-result" hidden>
+    <p id="wrapped-scope"></p>
+    <article class="wrapped-card" id="wrapped-card" aria-live="polite"></article>
+    <div class="wrapped-tools">
+      <button class="pill" id="wrapped-prev" aria-label="Previous">‹</button>
+      <output id="wrapped-position"></output>
+      <button class="pill" id="wrapped-next" aria-label="Next">›</button>
+      <button class="pill" id="wrapped-portrait">PNG · 1080 × 1920</button>
+      <button class="pill" id="wrapped-square">PNG · 1080 × 1080</button>
+      <button class="pill" id="wrapped-banner">PNG · 1500 × 500</button>
+      <button class="pill" id="wrapped-zip">ZIP</button>
+      <button class="pill" id="wrapped-video" hidden>MP4</button>
+      <button class="pill" id="wrapped-report">Rapor</button>
+    </div>
+    <p id="wrapped-export-status" role="status"></p>
+    <details class="wrapped-share">
+      <summary id="wrapped-share-title">Final kartını paylaş</summary>
+      <label><input id="wrapped-share-consent" type="checkbox"> <span id="wrapped-share-note">Final kartı ve kullanıcı adım bağlantıya sahip herkes tarafından görülebilir.</span></label>
+      <button class="pill" id="wrapped-share-button">Paylaşım bağlantısı oluştur</button>
+      <p id="wrapped-share-status" role="status"></p>
+    </details>
+  </section>
+  <section class="wrapped-section">
+    <h2 id="wrapped-fun-title">X Profilin Hangi Ülke?</h2>
+    <p id="wrapped-country" aria-live="polite"></p>
+    <p id="wrapped-fun-note"></p>
+    <button class="pill" id="wrapped-shuffle">Yeniden karıştır</button>
+  </section>
+  <section class="wrapped-section">
+    <h2 id="wrapped-agency-title">Ajans teklif talebi</h2>
+    <form id="wrapped-agency">
+      <label for="wrapped-csv" id="wrapped-csv-label">CSV · handle</label>
+      <input type="file" id="wrapped-csv" accept=".csv,text/csv" required>
+      <button class="pill" id="wrapped-quote">Teklif talep et</button>
+    </form>
+    <p id="wrapped-agency-status" role="status"></p>
+  </section>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script src="app.js"></script>
+<script src="card.js"></script>
+<script src="wrapped.js"></script>
+</body>
+</html>

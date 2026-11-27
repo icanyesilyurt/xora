@@ -53,6 +53,19 @@
   <h1>Yönetim</h1>
   <p class="sub">Genel durum, partnerler ve kazançları.</p>
   <div id="adStats"></div>
+  <section id="adWrapped" class="panel" hidden>
+    <h2>Wrapped 2026</h2>
+    <p id="adWrappedMetrics"></p>
+    <form id="adWrappedSettings">
+      <p><label>Bireysel fiyat (USD) <input name="individual_price_cents" type="number" min="0.01" step="0.01" required></label></p>
+      <p><label>Ajans profil fiyatı (USD) <input name="agency_price_cents" type="number" min="0.01" step="0.01" required></label></p>
+      <p><label>X API sınırı (USD) <input name="x_limit" type="number" min="0.01" max="1.50" step="0.01" required></label></p>
+      <p><label>AI ve render sınırı (USD) <input name="other_limit" type="number" min="0.01" max="0.50" step="0.01" required></label></p>
+      <p><label>Toplam sınır (USD) <input name="total_limit" type="number" min="0.01" max="2.00" step="0.01" required></label></p>
+      <button class="btn" type="submit">Wrapped ayarlarını kaydet</button>
+    </form>
+    <p id="adWrappedStatus" role="status"></p>
+  </section>
   <div id="adBody"><p class="ad-msg">Yükleniyor…</p></div>
 </main>
 
@@ -91,6 +104,37 @@
     var res = await sb.rpc(fn, args || {});
     if (res.error) throw new Error(/not_admin/.test(res.error.message) ? "not_admin" : res.error.message);
     return res.data;
+  }
+
+  async function renderWrapped() {
+    var panel = document.getElementById("adWrapped");
+    var form = document.getElementById("adWrappedSettings");
+    var status = document.getElementById("adWrappedStatus");
+    var fields = {individual_price_cents:100,agency_price_cents:100,x_limit:1000000,other_limit:1000000,total_limit:1000000};
+    function update(data) {
+      Object.entries(fields).forEach(function ([key,scale]) { form.elements[key].value = data.settings[key] / scale; });
+      var spent = data.spend.x + data.spend.other;
+      var average = data.spend.profiles ? spent / data.spend.profiles / 1000000 : 0;
+      document.getElementById("adWrappedMetrics").textContent =
+        "Tamamlanan " + (data.jobs.done || 0) + " · Başarısız " + (data.jobs.failed || 0) +
+        " · Ajans teklifleri " + data.agency_quotes + " · X API " + money(data.spend.x/1000000,"USD") +
+        " · AI/render " + money(data.spend.other/1000000,"USD") + " · Profil ortalaması " + money(average,"USD");
+    }
+    try { update(await call("xora_wrapped_admin")); } catch (_) { return; }
+    panel.hidden = false;
+    form.addEventListener("submit",async function (event) {
+      event.preventDefault();
+      var button = form.querySelector("button");
+      button.disabled = true;
+      var settings = Object.fromEntries(Object.entries(fields).map(function ([key,scale]) {
+        return [key,Math.round(form.elements[key].valueAsNumber * scale)];
+      }));
+      try {
+        update(await call("xora_wrapped_admin",{p_settings:settings}));
+        status.textContent = "Ayarlar kaydedildi.";
+      } catch (_) { status.textContent = "Ayarlar kaydedilemedi."; }
+      finally { button.disabled = false; }
+    });
   }
 
   // ---- Genel durum ----
@@ -231,6 +275,7 @@
     try {
       if (!(await call("xora_is_admin"))) { msg("Bu sayfa sadece site sahibi içindir."); return; }
       renderStats();
+      renderWrapped();
       await render();
     } catch (err) { msg(err.message === "not_admin" ? "Bu sayfa sadece site sahibi içindir." : "Bilgiler alınamadı: " + err.message); }
   })();

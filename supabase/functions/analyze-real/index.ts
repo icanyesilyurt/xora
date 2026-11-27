@@ -1,6 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.116.0";
 import { analysisSchema, analysisSystemPrompt, analysisUserInput, normalizeAnalysis, ANALYSIS_VERSION, POST_LIMIT } from "./real-analysis.ts";
 import { traitLabel } from "./labels.ts";
+import { collectWrapped, wrappedStats } from "./wrapped.ts";
 
 type Mode = "mirror" | "stalk" | "match";
 // The DB contract already accepts every planned locale. The edge function serves a locale only
@@ -541,6 +542,129 @@ async function analyzeSerious(profile:any, posts:Post[], locale:Locale="tr") {
   return {...normalizeAnalysis(raw,posts,profile),locale,ts:new Date().toISOString()};
 }
 
+async function wrappedRequest(req: Request, body: any) {
+  const url = Deno.env.get("SUPABASE_URL");
+  const anon = Deno.env.get("SUPABASE_ANON_KEY");
+  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+  if (!url || !anon || !key) return json({code:"server_config"}, 500);
+  const client = createClient(url, anon, {global:{headers:{Authorization:req.headers.get("Authorization") || ""}}});
+  const {data:{user},error} = await client.auth.getUser();
+  if (error || !user) return json({code:"unauthorized"}, 401);
+  const service = createClient(url, key, {auth:{persistSession:false}});
+  let handle: string;
+  try { handle = cleanHandle(body.handle); } catch { return json({code:"bad_request"}, 400); }
+  const locale = body.locale;
+  if (!isRealLocale(locale)) return json({code:"bad_request"}, 400);
+  const owned = () => service.from("xora_wrapped_jobs").select("*").eq("owner_id", user.id).eq("season",2026).eq("handle",handle);
+  const lookup = await owned().maybeSingle();
+  if (lookup.error) return json({code:"wrapped_unavailable"},503);
+  const job = lookup.data;
+  if (!job) return json({code:"wrapped_invitation_required"},403);
+  if (job.state === "done") return json({status:"ok",result:job.result});
+  if (!job.consent_at || Date.parse(job.consent_at) > Date.now() || !["ready","awaiting_payment"].includes(job.state)) {
+    return json({code:"wrapped_" + job.state},409);
+  }
+  if (!/^\d+$/.test(job.profile_id ?? "")) return json({code:"wrapped_invitation_required"},403);
+  const bearer = Deno.env.get("X_BEARER_TOKEN");
+  const inputRate = Number(Deno.env.get("XORA_WRAPPED_AI_INPUT_MICROS_PER_MILLION"));
+  const outputRate = Number(Deno.env.get("XORA_WRAPPED_AI_OUTPUT_MICROS_PER_MILLION"));
+  const settings = await service.from("xora_wrapped_settings").select("*").eq("singleton",true).single();
+  const cfg = settings.data;
+  if (settings.error || !cfg?.live_enabled || Deno.env.get("XORA_WRAPPED_LICENSE_APPROVED") !== "true" ||
+      !bearer || !(cfg.post_read_cost > 0 && cfg.user_read_cost > 0 && cfg.ai_call_ceiling > 0) ||
+      ![inputRate,outputRate].every(rate => Number.isSafeInteger(rate) && rate > 0)) {
+    return json({code:"wrapped_unavailable"},503);
+  }
+  try { getAIConfig(); } catch { return json({code:"wrapped_unavailable"},503); }
+  if (job.state === "awaiting_payment") {
+    if (Deno.env.get("XORA_WRAPPED_CHECKOUT_ENABLED") !== "true") return json({code:"wrapped_unavailable"},503);
+    return json({status:"payment_required",price_cents:cfg.individual_price_cents});
+  }
+  const claimed = await service.from("xora_wrapped_jobs").update({state:"running",analysis_locale:locale})
+    .eq("id",job.id).eq("owner_id",user.id).eq("state","ready").select("id").maybeSingle();
+  if (claimed.error || !claimed.data) return json({code:"wrapped_running"},409);
+  try {
+    async function reserve(operation: "user" | "posts" | "analysis", units: number) {
+      const reservation = await service.rpc("xora_wrapped_reserve",{
+        p_job:job.id,p_category:operation === "analysis" ? "other" : "x",p_units:units,p_operation:operation
+      }).single();
+      if (reservation.error) throw new Error(reservation.error.message);
+      const {reservation_id,unit_cost} = reservation.data;
+      return {settle:async (actual:number) => {
+        const settled = await service.from("xora_wrapped_charges").update({amount:actual*unit_cost})
+          .eq("id",reservation_id).eq("job_id",job.id);
+        if (settled.error) throw new Error("wrapped_budget_settlement");
+      }};
+    }
+    const maxPosts = Math.min(298,Math.floor((Math.min(cfg.x_limit,cfg.total_limit-cfg.ai_call_ceiling)-cfg.user_read_cost)/cfg.post_read_cost));
+    if (maxPosts < 10) throw new Error("wrapped_budget_exceeded");
+    const {end,posts} = await collectWrapped({handle,bearer,now:Date.now(),maxPosts,reserve,bindProfile:async id => {
+      if (id !== job.profile_id) throw new Error("wrapped_profile_unavailable");
+    }});
+    if (posts.length < 6) throw new Error("wrapped_insufficient_posts");
+
+    const indices = Array.from({length:Math.min(POST_LIMIT,posts.length)},(_,i) =>
+      Math.floor(i*posts.length/Math.min(POST_LIMIT,posts.length)));
+    const evidence = indices.map(i => posts[i]);
+    const input = analysisUserInput({},evidence);
+    const stats = wrappedStats(posts);
+    const signals = computeSignals(posts);
+    const base = analysisSchema();
+    const extras = ["nickname","tagline","character","work","character_reason","cartoon","cartoon_reason","slogan","style","period_notes"] as const;
+    const schema = {...base, required:[...base.required,...extras,"topic_labels","topic_assignments"],
+      properties:{...base.properties,...Object.fromEntries(extras.map(key => [key,{type:"string"}])),
+        topic_labels:{type:"array",maxItems:5,items:{type:"string"}},
+        topic_assignments:{type:"array",maxItems:298,items:{type:"integer",minimum:-1,maximum:4}}}};
+    const userInput = JSON.stringify({...input, annual_topics:posts.map(p => ({
+      month:p.created_at.slice(0,7), text:p.text.slice(0,160)
+    }))});
+    if (new TextEncoder().encode(userInput).length > 180000) throw new Error("wrapped_input_too_large");
+    const system = analysisSystemPrompt(REAL_LOCALES[locale].language).replace("recent posts","posts sampled across 2026")
+        .replace("no jokes, no nicknames, no poetic or flattering copy","use restrained copy and keep every inference evidence-based")
+        + "\nNever infer sensitive personal traits, including politics, religion, ethnicity, health or nationality. Character matches are fictional and for entertainment. Use period_notes only for grounded topic changes. Supply a two-word nickname, one-sentence tagline, style and slogan. Label at most five non-sensitive topics in the requested language. topic_assignments must contain exactly one label index per annual_topics entry, in its original order, using -1 when unclassified. Do not invent numeric claims.";
+    const maxOutput = 5000;
+    const inputUpper = new TextEncoder().encode(userInput + system + JSON.stringify(schema)).length + 4096;
+    const upperCost = Math.ceil((inputUpper*inputRate + maxOutput*outputRate)/1000000);
+    if (upperCost > cfg.ai_call_ceiling) throw new Error("wrapped_budget_exceeded");
+    await reserve("analysis",1);
+    const raw = await requestAI({
+      system,user:userInput,schema,name:"xora_wrapped",maxOutputTokens:maxOutput,maxTokens:maxOutput,temperature:0.25
+    });
+    const serious = {...normalizeAnalysis(raw,evidence,{}),locale,ts:new Date().toISOString()};
+    const name = nicknameValid(raw.nickname);
+    const tagline = validCopy(raw.tagline,140);
+    if (!name || !tagline || !Array.isArray(raw.topic_labels) || raw.topic_labels.length > 5 ||
+        !Array.isArray(raw.topic_assignments) || raw.topic_assignments.length !== posts.length) {
+      throw new Error("wrapped_invalid_analysis");
+    }
+    const topics = raw.topic_labels.map((value:unknown) => ({label:validCopy(value,60),count:0}));
+    for (const i of raw.topic_assignments) {
+      if (!Number.isInteger(i) || i < -1 || i >= topics.length) throw new Error("wrapped_invalid_analysis");
+      if (i >= 0) topics[i].count++;
+    }
+    const mirror = buildRealResult(handle,"mirror",signals,locale,serious,{
+      text:name,tagline,icon:"✦",source:"ai",attempts:1
+    });
+    const result = {
+      handle, locale, nickname:mirror.nickname, tagline:mirror.tagline, icon:mirror.profile_emoji,
+      scores:mirror.top_behaviors, rarity:mirror.rarity, comment:mirror.comment.mirror, stats,
+      topics:topics.filter((t:{label:string;count:number}) => t.label && t.count).sort((a:any,b:any) => b.count-a.count),
+      words:signals.top_words, copy:Object.fromEntries(extras.map(field => [field,validCopy(raw[field],field === "period_notes" ? 400 : 220)])),
+      scope:{start:"2026-01-01T00:00:00.000Z",end:new Date(end).toISOString(),timezone:"UTC",sample:posts.length}
+    };
+    const saved = await service.from("xora_wrapped_jobs").update({state:"done",result})
+      .eq("id",job.id).eq("state","running").select("id").single();
+    if (saved.error) throw new Error("wrapped_save_error");
+    return json({status:"ok",result});
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "";
+    const codes = ["wrapped_budget_exceeded","wrapped_insufficient_posts","wrapped_rate_limited","wrapped_profile_unavailable"];
+    const code = codes.includes(message) ? message : "wrapped_analysis_failed";
+    await service.from("xora_wrapped_jobs").update({state:"failed",error_code:code}).eq("id",job.id).eq("state","running");
+    return json({code},code === "wrapped_insufficient_posts" ? 422 : 503);
+  }
+}
+
 function normalizeMatchAI(raw:any, a:string, b:string, resA:any, resB:any, locale:Locale) {
   validateCopy(raw);
   const metrics=validateMetrics(raw.metrics,MATCH_METRICS,6,6);
@@ -568,7 +692,9 @@ async function main(req: Request) {
   if(req.method==="OPTIONS") return new Response("ok",{headers:CORS});
   if(req.method!=="POST") return json({status:"error",code:"method_not_allowed"},405);
   let body:any, input:ReturnType<typeof validateRequest>;
-  try {body=await req.json(); input=validateRequest(body);} catch {return json({status:"error",code:"bad_request"},400);}
+  try {body=await req.json();} catch {return json({status:"error",code:"bad_request"},400);}
+  if (body?.mode === "wrapped") return wrappedRequest(req,body);
+  try {input=validateRequest(body);} catch {return json({status:"error",code:"bad_request"},400);}
   const url=Deno.env.get("SUPABASE_URL")||"",anon=Deno.env.get("SUPABASE_ANON_KEY")||"",key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
   if(!url||!anon||!key) return json({status:"error",code:"server_config"},500);
   const client=createClient(url,anon,{global:{headers:{Authorization:req.headers.get("Authorization")||""}}});

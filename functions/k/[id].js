@@ -43,11 +43,12 @@ export async function onRequestGet({ params, request }) {
   if (!meta) return Response.redirect(site, 302);
 
   const lang = COPY[meta.lang] ? meta.lang : "en";
-  const [heading, desc] = COPY[lang];
+  const wrapped = meta.mode === "wrapped";
+  const [heading, desc] = wrapped ? ["XORA Wrapped 2026", lang === "tr" ? "Kendi Wrapped’ını aç" : "Open your Wrapped"] : COPY[lang];
   const title = meta.nickname ? `"${meta.nickname}" · ${heading}` : heading;
   const image = site + "k/" + id + ".jpg";
   const ref = new URL(request.url).searchParams.get("ref");
-  const target = site + (meta.mode === "match" ? "match" : meta.mode === "stalk" ? "stalk" : "mirror") +
+  const target = site + (wrapped ? "wrapped" : meta.mode === "match" ? "match" : meta.mode === "stalk" ? "stalk" : "mirror") +
     (ref && /^[a-z0-9_-]{2,64}$/i.test(ref) ? "?ref=" + encodeURIComponent(ref.toLowerCase()) : "");
 
   const html = `<!DOCTYPE html>
@@ -69,7 +70,7 @@ export async function onRequestGet({ params, request }) {
 <meta name="twitter:title" content="${esc(title)}">
 <meta name="twitter:description" content="${esc(desc)}">
 <meta name="twitter:image" content="${esc(image)}">
-<meta http-equiv="refresh" content="0; url=${esc(target)}">
+${wrapped ? "" : `<meta http-equiv="refresh" content="0; url=${esc(target)}">`}
 <link rel="canonical" href="${esc(site + "k/" + id)}">
 </head>
 <body style="margin:0;background:#FFF6EC;font-family:sans-serif;text-align:center;padding:24px">

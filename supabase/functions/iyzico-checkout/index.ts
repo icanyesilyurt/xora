@@ -29,6 +29,7 @@ const CATALOG: Record<PackageId, CatalogEntry> = {
 };
 
 const IYZICO_SANDBOX_URL = "https://sandbox-api.iyzipay.com";
+const WRAPPED_PACKAGE = "wrapped_2026";
 const IYZICO_LIVE_URL = "https://api.iyzipay.com";
 const INITIALIZE_PATH = "/payment/iyzipos/checkoutform/initialize/auth/ecom";
 const RETRIEVE_PATH = "/payment/iyzipos/checkoutform/auth/ecom/detail";
@@ -170,6 +171,16 @@ async function settlePurchase(service: any, purchase: Purchase) {
   }
   const verdict = verifyCheckoutResult(data, purchase);
   if (verdict.kind === "pending") return { status: "pending" as const, credits: purchase.credits };
+  if (purchase.package_id === WRAPPED_PACKAGE) {
+    if (verdict.kind === "failed") {
+      const failed = await service.from("xora_wrapped_payments").update({status:"failed"}).eq("id",purchase.id).eq("status","pending");
+      return {status:failed.error ? "pending" as const : "failed" as const,credits:0};
+    }
+    const done = await service.rpc("xora_wrapped_settle_checkout",{
+      p_id:purchase.id,p_token:purchase.provider_token,p_payment_id:verdict.paymentId,p_amount:verdict.amount,p_currency:verdict.currency
+    });
+    return {status:done.error ? "pending" as const : "completed" as const,credits:0};
+  }
   if (verdict.kind === "failed") {
     await service.rpc("xora_fail_credit_purchase", { p_purchase_id: purchase.id, p_reason: verdict.reason });
     return { status: "failed" as const, credits: purchase.credits };
@@ -225,7 +236,8 @@ function buyerFor(user: any, profile: any, ip: string) {
 
 async function createCheckout(req: Request, body: any) {
   // Only package_id is read from the request; any amount, credits or currency sent is ignored.
-  if (!isPackageId(body?.package_id)) return json({ status: "error", code: "unknown_package" }, 400);
+  const wrapped = body?.package_id === WRAPPED_PACKAGE;
+  if (!wrapped && !isPackageId(body?.package_id)) return json({ status: "error", code: "unknown_package" }, 400);
   const user = await authenticatedUser(req);
   if (!user) return json({ status: "error", code: "unauthorized" }, 401);
   // Configuration preflight precedes any database write or network call. Only secret NAMES are
@@ -244,16 +256,27 @@ async function createCheckout(req: Request, body: any) {
   const referralCode = [body?.referral_code, user.user_metadata?.ref]
     .map((v) => String(v || "").trim().toLowerCase())
     .find((v) => /^[a-z0-9_-]{2,64}$/.test(v)) || null;
-  const begun = await service.rpc("xora_begin_credit_purchase", { p_user_id: user.id, p_package_id: body.package_id, p_referral_code: referralCode });
+  const handle = typeof body.handle === "string" ? body.handle.trim().replace(/^@/,"").toLowerCase() : "";
+  if (wrapped && (Deno.env.get("XORA_WRAPPED_LICENSE_APPROVED") !== "true" ||
+      Deno.env.get("XORA_WRAPPED_CHECKOUT_ENABLED") !== "true" ||
+      !/^[a-z0-9_]{1,15}$/.test(handle) || !Number.isSafeInteger(body.expected_price_cents))) {
+    return json({status:"error",code:"wrapped_payment_unavailable"},503);
+  }
+  const begun = wrapped
+    ? await service.rpc("xora_wrapped_begin_checkout",{p_owner:user.id,p_handle:handle,p_expected_cents:body.expected_price_cents})
+    : await service.rpc("xora_begin_credit_purchase", { p_user_id: user.id, p_package_id: body.package_id, p_referral_code: referralCode });
   if (begun.error) {
     const code = /too_many_pending/.test(begun.error.message) ? "too_many_pending" : /unknown_package/.test(begun.error.message) ? "unknown_package" : "purchase_failed";
     return json({ status: "error", code }, code === "purchase_failed" ? 500 : 400);
   }
-  const p = begun.data;
-  const expected = CATALOG[body.package_id as PackageId];
+  const p = wrapped ? {...begun.data,purchase_id:begun.data.id} : begun.data;
+  const expected = wrapped ? {credits:0,currency:"USD",amount:p.amount} : CATALOG[body.package_id as PackageId];
+  const fail = async (reason:string) => wrapped
+    ? await service.from("xora_wrapped_payments").update({status:"failed"}).eq("id",p.purchase_id).eq("status","pending")
+    : await service.rpc("xora_fail_credit_purchase",{p_purchase_id:p.purchase_id,p_reason:reason});
   // The database catalog is authoritative; refuse if the two catalogs ever disagree.
-  if (p.package_id !== body.package_id || Number(p.credits) !== expected.credits || cents(p.amount) !== cents(expected.amount) || p.currency !== expected.currency) {
-    await service.rpc("xora_fail_credit_purchase", { p_purchase_id: p.purchase_id, p_reason: "catalog_mismatch" });
+  if (p.package_id !== body.package_id || Number(p.credits) !== expected.credits || cents(p.amount) <= 0 || cents(p.amount) !== cents(expected.amount) || p.currency !== expected.currency) {
+    await fail("catalog_mismatch");
     return json({ status: "error", code: "purchase_failed" }, 500);
   }
 
@@ -271,7 +294,7 @@ async function createCheckout(req: Request, body: any) {
     callbackUrl,
     enabledInstallments: [1],
     ...buyerFor(user, profile, clientIp(req)),
-    basketItems: [{ id: p.package_id, name: `XORA ${p.credits} credits`, category1: "Digital credits", itemType: "VIRTUAL", price: amount }]
+    basketItems: [{ id: p.package_id, name: wrapped ? "XORA Wrapped 2026" : `XORA ${p.credits} credits`, category1: wrapped ? "Digital analysis" : "Digital credits", itemType: "VIRTUAL", price: amount }]
   };
 
   let data: any, requestError: unknown;
@@ -279,10 +302,13 @@ async function createCheckout(req: Request, body: any) {
   if (!data || data.status !== "success" || typeof data.token !== "string" || data.conversationId !== p.purchase_id) {
     const providerError = sanitizedProviderError(data, requestError);
     console.warn("iyzico_initialize_rejected", JSON.stringify(providerError));
-    await service.rpc("xora_fail_credit_purchase", { p_purchase_id: p.purchase_id, p_reason: "initialize_failed" });
+    await fail("initialize_failed");
     return json({ status: "error", code: "checkout_unavailable", provider_error: providerError }, 502);
   }
-  const attached = await service.rpc("xora_attach_credit_purchase_token", { p_purchase_id: p.purchase_id, p_token: data.token });
+  const attached = wrapped
+    ? await service.from("xora_wrapped_payments").update({provider_token:data.token})
+      .eq("id",p.purchase_id).eq("status","pending").is("provider_token",null).select("id").single()
+    : await service.rpc("xora_attach_credit_purchase_token", { p_purchase_id: p.purchase_id, p_token: data.token });
   if (attached.error) return json({ status: "error", code: "purchase_failed" }, 500);
   return json({
     status: "ok", purchase_id: p.purchase_id, package_id: p.package_id, credits: p.credits, sandbox: !cfg.live,
@@ -296,17 +322,18 @@ async function verifyPurchase(req: Request, body: any) {
   const user = await authenticatedUser(req);
   if (!user) return json({ status: "error", code: "unauthorized" }, 401);
   const service = serviceClient();
-  const found = await service.from("credit_purchases").select(PURCHASE_COLUMNS).eq("id", body.purchase_id).eq("user_id", user.id).maybeSingle();
+  const found = await service.from(body?.package_id === WRAPPED_PACKAGE ? "xora_wrapped_payments" : "credit_purchases")
+    .select(PURCHASE_COLUMNS).eq("id", body.purchase_id).eq("user_id", user.id).maybeSingle();
   if (found.error || !found.data) return json({ status: "error", code: "not_found" }, 404);
   let result;
   try { result = await settlePurchase(service, found.data); } catch { result = { status: found.data.status, credits: found.data.credits }; }
   return json({ status: "ok", purchase_id: found.data.id, package_id: found.data.package_id, payment_status: result.status, credits: found.data.credits });
 }
 
-function siteRedirect(status: string, purchaseId?: string) {
+function siteRedirect(status: string, purchaseId?: string, wrapped = false) {
   const site = (Deno.env.get("XORA_SITE_URL") || "").trim();
   if (/^https:\/\/|^http:\/\/localhost(:\d+)?\//.test(site)) {
-    const target = new URL("credits.html", site.endsWith("/") ? site : site + "/");
+    const target = new URL(wrapped ? "wrapped.html" : "credits.html", site.endsWith("/") ? site : site + "/");
     target.searchParams.set("payment", status);
     if (purchaseId) target.searchParams.set("purchase", purchaseId);
     return new Response(null, { status: 303, headers: { Location: target.toString(), "Cache-Control": "no-store" } });
@@ -323,11 +350,14 @@ async function handleCallback(req: Request) {
   } catch { token = ""; }
   if (!/^[A-Za-z0-9-]{8,128}$/.test(token)) return siteRedirect("failed");
   const service = serviceClient();
-  const found = await service.from("credit_purchases").select(PURCHASE_COLUMNS).eq("provider_token", token).maybeSingle();
+  let found = await service.from("credit_purchases").select(PURCHASE_COLUMNS).eq("provider_token", token).maybeSingle();
+  if (!found.error && !found.data) {
+    found = await service.from("xora_wrapped_payments").select(PURCHASE_COLUMNS).eq("provider_token",token).maybeSingle();
+  }
   if (found.error || !found.data) return siteRedirect("failed");
   let result;
   try { result = await settlePurchase(service, found.data); } catch { result = { status: "pending" }; }
-  return siteRedirect(result.status, found.data.id);
+  return siteRedirect(result.status, found.data.id, found.data.package_id === WRAPPED_PACKAGE);
 }
 
 async function main(req: Request) {

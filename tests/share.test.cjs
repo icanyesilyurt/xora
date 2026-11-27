@@ -20,6 +20,7 @@ test('share-card accepts one 1200x630 JPEG with short metadata and refuses anyth
  const ok=e.validateShare({image:'data:image/jpeg;base64,'+jpeg(1200,630).toString('base64'),nickname:'Tribün Komedyeni<script>',handle:'alice<b>',tier:'real',mode:'stalk',lang:'th'});
  assert.equal(ok.meta.nickname,'Tribün Komedyeni script');assert.equal(ok.meta.handle,'alice b');
  assert.equal(ok.meta.tier,'real');assert.equal(ok.meta.mode,'stalk');assert.equal(ok.meta.lang,'th');
+ assert.equal(e.validateShare({image:jpeg(1200,630).toString('base64'),mode:'wrapped'}).meta.mode,'wrapped');
  assert.equal(e.validateShare({image:jpeg(1200,630).toString('base64'),lang:'xx',tier:'hack',mode:'x'}).meta.lang,'en');
  assert.throws(()=>e.validateShare({image:jpeg(1080,1350).toString('base64')}),/bad_image/,'wrong size');
  assert.throws(()=>e.validateShare({image:Buffer.from('GIF89a....').toString('base64')}),/bad_image/,'not a JPEG');

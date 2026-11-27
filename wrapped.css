@@ -1,0 +1,15 @@
+.wrapped-page{max-width:760px;padding-bottom:3rem}
+.wrapped-page [hidden]{display:none}
+.wrapped-hero,.wrapped-section{padding:clamp(1.35rem,5vw,3rem);margin-block:1.25rem;border-radius:24px;text-align:start}
+.wrapped-hero{background:radial-gradient(ellipse at top right,#6c2b70,transparent 64%),#191322;color:#fff}
+.wrapped-hero h1{font-size:clamp(2.4rem,11vw,6.3rem);line-height:1;letter-spacing:-.055em;margin:.55rem 0}
+.wrapped-hero form,.wrapped-section form{display:grid;gap:.65rem;max-width:29rem}
+.wrapped-page select,.wrapped-page input{min-width:0;max-width:100%;font:inherit}
+.wrapped-page select{padding:.75rem;border-radius:12px;color:#171322;background:#fff}
+.wrapped-section{border:1px solid #b7a999}
+.wrapped-card{padding:clamp(1.3rem,6vw,3rem);min-height:340px;border-radius:26px;background:radial-gradient(ellipse at top right,var(--wrapped-accent,#ba542a),transparent 70%),#191322;color:#fff;text-align:start;overflow-wrap:anywhere}
+.wrapped-card h2{font-size:clamp(2rem,8vw,4.8rem);line-height:1;margin:.6em 0 .45em}
+.wrapped-card p,.wrapped-card li{font-size:1.03rem;line-height:1.45}
+.wrapped-card a{color:inherit;text-decoration:underline}
+.wrapped-tools{display:flex;gap:.55rem;align-items:center;flex-wrap:wrap;margin-top:1rem}
+.wrapped-tools output{font-variant-numeric:tabular-nums}

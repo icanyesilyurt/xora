@@ -21,6 +21,7 @@ ctx.esc = (s) => String(s ?? "")
   .replace(/>/g, "&gt;")
   .replace(/"/g, "&quot;");
 ctx.getPublicSiteUrl = () => "https://example.test/xora/";
+ctx.XORA_PUBLIC_HOST = new URL(ctx.getPublicSiteUrl()).hostname;
 ctx.toast = () => {};
 const painted = [];
 const canvas2d = () => new Proxy({

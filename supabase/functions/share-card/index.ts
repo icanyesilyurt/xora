@@ -58,7 +58,7 @@ export function validateShare(body: any) {
     nickname: cleanText(body.nickname, 60),
     handle: cleanText(body.handle, 40).replace(/[^A-Za-z0-9_@ ×]/g, ""),
     tier: body.tier === "real" ? "real" : "fun",
-    mode: ["mirror", "stalk", "match"].includes(body.mode) ? body.mode : "mirror",
+    mode: ["mirror", "stalk", "match", "wrapped"].includes(body.mode) ? body.mode : "mirror",
     lang,
     created_at: new Date().toISOString(),
   };
@@ -69,11 +69,27 @@ async function main(req: Request) {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ status: "error", code: "method_not_allowed" }, 405);
   let parsed;
-  try { parsed = validateShare(await req.json()); }
+  let body;
+  try { body = await req.json(); parsed = validateShare(body); }
   catch (e) { const code = e instanceof Error ? e.message : "bad_request"; return json({ status: "error", code }, code === "too_large" ? 413 : 400); }
   const url = Deno.env.get("SUPABASE_URL"), key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !key) return json({ status: "error", code: "not_configured" }, 503);
   const service = createClient(url, key, { auth: { persistSession: false } });
+  if (parsed.meta.mode === "wrapped") {
+    if (Deno.env.get("XORA_WRAPPED_LICENSE_APPROVED") !== "true") return json({code:"wrapped_unavailable"},503);
+    if (body.consent !== true || !/^[a-z0-9_]{1,15}$/.test(parsed.meta.handle)) return json({code:"bad_request"},400);
+    const token = (req.headers.get("Authorization") || "").match(/^Bearer (\S+)$/i)?.[1];
+    if (!token) return json({code:"unauthorized"},401);
+    const {data:{user},error} = await service.auth.getUser(token);
+    if (error || !user) return json({code:"unauthorized"},401);
+    const job = await service.from("xora_wrapped_jobs").select("result").eq("owner_id",user.id)
+      .eq("handle",parsed.meta.handle).eq("state","done").eq("season",2026).maybeSingle();
+    if (job.error || !job.data) return json({code:"not_found"},404);
+    const stored = job.data.result;
+    parsed.meta.lang = LANGS.includes(stored.locale) ? stored.locale : "en";
+    parsed.meta.nickname = cleanText(stored.nickname?.[stored.locale],60);
+    parsed.meta.tier = "real";
+  }
   const id = newId();
   const img = await service.storage.from(BUCKET).upload(`${id}.jpg`, parsed.bytes, { contentType: "image/jpeg", cacheControl: "31536000", upsert: false });
   if (img.error) { console.warn("share_card_upload_failed", img.error.message); return json({ status: "error", code: "store_failed" }, 500); }

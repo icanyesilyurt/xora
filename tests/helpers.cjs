@@ -4,7 +4,7 @@ const ts=require('typescript');
 // The edge function and its local modules are bundled into one script: local ES imports are
 // dropped and the module bodies are prepended, so their exports share the function's scope.
 const EDGE_DIR='supabase/functions/analyze-real/';
-const EDGE_MODULES=['ontology.ts','labels.ts','real-analysis.ts','index.ts'];
+const EDGE_MODULES=['ontology.ts','labels.ts','real-analysis.ts','wrapped.ts','index.ts'];
 const stripImports=src=>src.replace(/^import\s[\s\S]*?\sfrom\s+"[^"]+";[ \t]*\r?\n/gm,'');
 function edgeSource() {
   return EDGE_MODULES.map(f=>stripImports(fs.readFileSync(EDGE_DIR+f,'utf8'))).join('\n');
