@@ -78,7 +78,7 @@ test('home exposes Mirror, Stalk and Match REAL at their verified costs',()=>{
  assert.equal((html.match(/data-i18n="real_btn_5">Gerçek Analiz · 5 Kredi<\/b>/g)||[]).length,2);
  assert.equal((html.match(/data-i18n="real_btn_10">Gerçek Analiz · 10 Kredi<\/b>/g)||[]).length,1);
  assert.doesNotMatch(html,/class="choice-action choice-action-real real-disabled"/);
- assert.match(html,/<script src="app\.js\?v=mirror-real-production-1"><\/script>/);
+ assert.match(html,/<script src="app\.js\?v=wrapped-home-1"><\/script>/);
 });
 test('legacy V1/V2/V3 and Match preserve original renderer paths without a fabricated REAL badge',()=>{
  const c=browser();const old=c.analyzeHandle('alice','mirror');
