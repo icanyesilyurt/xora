@@ -3,6 +3,8 @@
   const byId = id => document.getElementById("wrapped-" + id);
   const copy = (tr, en) => getLang() === "tr" ? tr : en;
   const art = window.WrappedArt;
+  const purchaseEnabled = window.XORA_CONFIG?.WRAPPED_PURCHASE_ENABLED === true;
+  const agencyQuoteEnabled = window.XORA_CONFIG?.WRAPPED_AGENCY_QUOTE_ENABLED === true;
   const profileKeys=["lumen","mozaik","satir"];
   const get = value => value?.[result.locale] || "";
   let result, position = 0, offer = null, returnFocus, filmProfile="lumen";
@@ -10,6 +12,7 @@
     collection:["Koleksiyon","Collection"],agencies:["Ajanslar","Agencies"],agencyFooter:["Ajanslar için Wrapped","Wrapped for agencies"],
     intro:["X’teki yılın. On iki özgün kart, bir film ve sana özel bir koleksiyon.","Your year on X. Twelve original cards, a film and a collection of your own."],
     buy:["Koleksiyonunu al · $10","Get your collection · $10"],demo:["Örneği izle","Explore the sample"],
+    pricing:["Fiyat ve teslimat","Pricing and delivery"],salesPending:["Bireysel satış ve gerçek profil analizi henüz açılmadı.","Individual sales and live profile analysis are not yet open."],
     sample:["Örnek koleksiyon","Sample collection"],storyCards:["HİKÂYE KARTI","STORY CARDS"],personalFilm:["KİŞİSEL FİLM","PERSONAL FILM"],explore:["Koleksiyonu keşfet ↓","Explore the collection ↓"],
     chapters:["On iki kart. Bir yıl.","Twelve cards. One year."],filmTitle:["Yılın kısa filmi.","Your year on film."],filmText:["Koleksiyonunun hareketli özeti. Dikey formatta, paylaşmaya hazır.","An animated edit of your collection. Vertical and ready to share."],
     exports:["Her kartın dikey ve kare sürümü","Every card in portrait and square"],videoExport:["Kişiselleştirilmiş dikey video","Personalized vertical video"],
@@ -27,7 +30,8 @@
     agencyIntro:["İçerik üreticileri ve markalar için yüzlerce kişiselleştirilmiş Wrapped koleksiyonunu tek siparişte planlayın.","Plan hundreds of personalized Wrapped collections for creators and brands in one order."],
     agencyFormat:["Paylaşmaya hazır teslimat","Ready-to-share delivery"],agencyFormatText:["Her uygun hesap için 24 PNG, dikey MP4, banner ve ayrıntılı rapor. Toplu teslimatın biçimi, kapsamı ve takvimi teklifte belirtilir.","24 PNGs, a vertical MP4, a banner and a detailed report for each eligible account. The quote specifies delivery format, scope and timeline."],
     agencyBrand:["Marka renkleri ve dil","Brand colors and language"],agencyBrandText:["Teklifte renk paletini ve hedef dilleri belirtin. Marka uyarlaması ve white-label kapsamı gerekli onaylara bağlıdır.","Specify your palette and target languages in the brief. Brand customization and white-label delivery are subject to the required approvals."],
-    agencyVolume:["Adet üzerinden teklif","Volume-based quotes"],agencyVolumeText:["50–1.000 benzersiz hesap için CSV yükleyin. Ön tahmin profil adedi ve güncel birim ücret üzerinden hesaplanır.","Upload a CSV for 50–1,000 unique accounts. The initial estimate uses your profile count and the current unit price."],
+    agencyVolume:["Adet üzerinden teklif","Volume-based quotes"],agencyVolumeText:["50–1.000 hesap için planlama. Ön fiyat profil başına ortalama 8 USD.","Planning for 50–1,000 accounts. Indicative pricing averages USD 8 per profile."],
+    agencyContactText:["Tahmini profil adedini, dilleri ve hedef teslim tarihini e-postayla iletin.","Email your estimated account count, languages, and target delivery date."],agencyContact:["E-postayla teklif iste","Request a quote by email"],
     agencyConsent:["İzinle başlayan üretim","Production starts with consent"],agencyConsentText:["Önce hesapları ve izinleri doğrularız. Ardından üretim kapsamı, tahmini teslim süresi ve teslim biçimi belirlenir.","We verify accounts and consent first, then confirm production scope, estimated lead time and delivery format."],
     proposal:["Koleksiyonunuz için teklif alın.","Get a quote for your collection."],csv:["CSV · handle sütunu · 50–1.000 hesap","CSV · handle column · 50–1,000 accounts"],requestQuote:["Teklif talep et","Request a quote"]
   };
@@ -333,8 +337,11 @@
   }
 
   if (byId("agency")) {
+    byId("agency").hidden = !agencyQuoteEnabled;
+    byId("agency-contact").hidden = agencyQuoteEnabled;
     byId("agency").addEventListener("submit",async event => {
       event.preventDefault();
+      if (!agencyQuoteEnabled) return;
       const file = byId("csv").files[0];
       const status = byId("agency-status");
       const button = byId("quote");
@@ -362,8 +369,14 @@
     return;
   }
 
+  if (purchaseEnabled) {
+    byId("form").hidden = false;
+    byId("purchase-intro").dataset.wr = "purchaseText";
+    document.querySelector('[data-wr="pricing"]').dataset.wr = "buy";
+  }
   byId("form").addEventListener("submit",async event => {
     event.preventDefault();
+    if (!purchaseEnabled) return;
     const button = byId("submit");
     button.disabled = true;
     byId("pay").hidden = true;
@@ -403,7 +416,7 @@
     } finally { button.disabled = false; }
   });
   byId("pay").onclick = async event => {
-    if (!offer) return;
+    if (!purchaseEnabled || !offer) return;
     const button = event.currentTarget;
     button.disabled = true;
     try {
@@ -539,5 +552,5 @@
   new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
   localize();
   art.ready.then(()=>{renderSamples();renderComparison();});
-  paymentReturn();
+  if (purchaseEnabled) paymentReturn();
 })();

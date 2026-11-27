@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="robots" content="noindex">
+<link rel="canonical" href="https://xora.roviaqr.com/wrapped">
 <title>XORA 2026 Wrapped</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="wrapped.css">
@@ -26,7 +26,7 @@
         <h1>2026<span>WRAPPED</span></h1>
         <p class="wr-lede" data-wr="intro">X’teki yılın. On iki özgün kart, bir film ve sana özel bir koleksiyon.</p>
         <div class="wr-actions">
-          <a class="wr-primary" href="#purchase" data-wr="buy">Koleksiyonunu al <b>· $10</b></a>
+          <a class="wr-primary" href="#purchase" data-wr="pricing">Fiyat ve teslimat</a>
           <button class="wr-quiet" id="wrapped-demo" type="button" data-wr="demo">Örneği izle</button>
         </div>
       </div>
@@ -42,7 +42,7 @@
   </section>
 
   <section class="wr-shell wr-section wr-compare" id="compare">
-    <div class="wr-section-head"><p class="wr-kicker"><span></span> <span data-wr="compareVersion">12 AŞAMA / YEREL TASARIM ÖNİZLEMESİ</span></p><h2 data-wr="compareTitle">Üç profil, üç görsel kimlik.</h2><p data-wr="compareNote">Sentetik örnekler. Aynı aşamayı üç profilde yan yana incele.</p></div>
+    <div class="wr-section-head"><p class="wr-kicker"><span></span> <span data-wr="compareVersion">12 AŞAMA / TASARIM ÖNİZLEMESİ</span></p><h2 data-wr="compareTitle">Üç profil, üç görsel kimlik.</h2><p data-wr="compareNote">Sentetik örnekler. Aynı aşamayı üç profilde yan yana incele.</p></div>
     <label class="wr-compare-select"><span data-wr="chapter">Aşama</span> <select id="wrapped-compare-chapter"></select></label>
     <div class="wr-compare-grid" id="wrapped-compare-grid"></div>
     <p id="wrapped-compare-status" role="status"></p>
@@ -67,10 +67,10 @@
   </section>
 
   <section class="wr-shell wr-section wr-purchase" id="purchase">
-    <div class="wr-section-head"><p class="wr-kicker"><span></span> XORA / WRAPPED</p><h2 data-wr="purchaseTitle">Sıra senin yılında.</h2><p data-wr="purchaseText">X kullanıcı adını gir ve koleksiyonunu oluştur.</p></div>
+    <div class="wr-section-head"><p class="wr-kicker"><span></span> XORA / WRAPPED</p><h2 data-wr="purchaseTitle">Sıra senin yılında.</h2><p id="wrapped-purchase-intro" data-wr="salesPending">Bireysel satış ve gerçek profil analizi henüz açılmadı.</p></div>
     <div class="wr-checkout">
       <div class="wr-price">$10 <small>USD</small></div>
-      <form id="wrapped-form">
+      <form id="wrapped-form" hidden>
         <label for="wrapped-handle" data-wr="handle">X kullanıcı adı</label>
         <input id="wrapped-handle" required maxlength="16" pattern="@?[A-Za-z0-9_]{1,15}" autocomplete="off" dir="ltr" placeholder="@kullaniciadi">
         <label for="wrapped-analysis-lang" data-wr="language">Analiz dili</label>
