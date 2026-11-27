@@ -1,4 +1,28 @@
 .wr-body{--ink:#0b0a09;--paper:#fff8e7;--muted:#b6ad9d;--gold:#f5d17e;--line:#ffffff29;margin:0;background:var(--ink);color:var(--paper);font:500 16px/1.55 "Segoe UI",Arial,sans-serif}
+.wrapped-product{width:min(100%,690px)}
+.wrapped-entry{padding:clamp(18px,4vw,30px);border:2px solid var(--ink);border-radius:var(--radius);background:var(--card);text-align:start}
+.wrapped-entry h1{margin:0}
+.wrapped-entry form{display:grid;gap:9px;margin-block:18px 8px}
+.wrapped-entry label{font-size:.9rem;font-weight:800}
+.wrapped-entry .handle-input{box-sizing:border-box;width:100%;min-width:0;font:inherit}
+.wrapped-entry .wrapped-consent{display:flex;align-items:start;gap:.55rem;margin-block:5px}
+.wrapped-entry .wrapped-consent input{margin-block-start:.25rem}
+.wrapped-entry .btn{justify-content:center}
+.wrapped-includes,.wrapped-entry #wrapped-status{color:var(--mut);font-size:.88rem;margin-block:10px 0}
+.wrapped-entry #wrapped-status:empty{display:none}
+.wrapped-entry #wrapped-pay{margin-block-start:10px}
+.wrapped-example{padding:14px;margin-block:20px 0;border:2px solid var(--ink);border-radius:var(--radius);text-align:center;background:#211b38;color:#fff}
+.wrapped-example-cards{display:flex;justify-content:center;align-items:center;width:100%;padding:10px 8px;background:transparent;border:0;cursor:pointer}
+.wrapped-example-cards canvas{width:clamp(54px,16vw,100px);height:auto;aspect-ratio:9/16;border-radius:6px}
+.wrapped-example-cards canvas:first-child{transform:translateX(8px) rotate(-9deg)}
+.wrapped-example-cards canvas:last-child{transform:translateX(-8px) rotate(9deg)}
+.wrapped-example-cards canvas:nth-child(2){z-index:1}
+.wrapped-example a{color:inherit}
+.wrapped-product~.wr-story,.wrapped-agency-product .wr-shell{--paper:#fff8e7;--gold:#f5d17e;--line:#ffffff29}
+.wrapped-agency-product .wr-shell{--paper:var(--ink);--muted:var(--mut);--gold:var(--ink);--line:var(--ink)}
+.wrapped-agency-product .wr-checkout,.wrapped-agency-product .wr-agency-details>div{background:var(--card);color:var(--ink)}
+.wrapped-agency-product .wr-checkout input{background:var(--bg);color:var(--ink)}
+.wrapped-agency-product .wr-primary{background:var(--teal);color:var(--ink)}
 .wr-body [hidden]{display:none!important}
 .wr-body a{color:inherit}
 .wr-body a:focus-visible,.wr-body button:focus-visible,.wr-body input:focus-visible,.wr-body select:focus-visible{outline:2px solid var(--gold);outline-offset:4px}

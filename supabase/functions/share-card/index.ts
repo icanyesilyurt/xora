@@ -82,10 +82,11 @@ async function main(req: Request) {
     if (!token) return json({code:"unauthorized"},401);
     const {data:{user},error} = await service.auth.getUser(token);
     if (error || !user) return json({code:"unauthorized"},401);
-    const job = await service.from("xora_wrapped_jobs").select("result").eq("owner_id",user.id)
-      .eq("handle",parsed.meta.handle).eq("state","done").eq("season",2026).maybeSingle();
-    if (job.error || !job.data) return json({code:"not_found"},404);
-    const stored = job.data.result;
+    const analysis = await service.from("real_requests").select("result").eq("user_id",user.id)
+      .eq("mode","wrapped").eq("status","succeeded").contains("handles",[parsed.meta.handle])
+      .order("created_at",{ascending:false}).limit(1).maybeSingle();
+    if (analysis.error || !analysis.data) return json({code:"not_found"},404);
+    const stored = analysis.data.result;
     parsed.meta.lang = LANGS.includes(stored.locale) ? stored.locale : "en";
     parsed.meta.nickname = cleanText(stored.nickname?.[stored.locale],60);
     parsed.meta.tier = "real";

@@ -72,8 +72,7 @@ function getSupabaseClient() {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: false,
-      flowType: cfg.WRAPPED_PURCHASE_ENABLED === true && /^\/wrapped(?:\.html)?$/.test(window.location.pathname) ? "pkce" : "implicit"
+      detectSessionInUrl: false
     }
   });
   return xoraSupabase;
@@ -464,14 +463,15 @@ async function requestRealAnalysis(mode, payload) {
   var session = sessionRes && sessionRes.data && sessionRes.data.session;
   if (!session || !session.user) throw new Error("unauthorized");
 
-  var pendingKey = "xora_real_pending:" + session.user.id + ":" + mode + ":" + getLang() + ":" + JSON.stringify(payload || {});
+  var locale = mode === "wrapped" && payload && payload.locale ? payload.locale : getLang();
+  var pendingKey = "xora_real_pending:" + session.user.id + ":" + mode + ":" + locale + ":" + JSON.stringify(payload || {});
   var requestId = sessionStorage.getItem(pendingKey) || ((window.crypto && typeof window.crypto.randomUUID === "function")
     ? window.crypto.randomUUID()
     : (Date.now().toString(36) + Math.random().toString(36).slice(2)));
   sessionStorage.setItem(pendingKey, requestId);
   var body = Object.assign({}, payload || {}, {
     mode: mode,
-    locale: getLang(),
+    locale: locale,
     referral_code: getReferralCode() || null,
     request_id: requestId
   });
@@ -487,7 +487,7 @@ async function requestRealAnalysis(mode, payload) {
         if (errorBody && errorBody.code) msg = errorBody.code;
       }
     } catch (e) {}
-    if (["request_failed","insufficient_credits","bad_request","user_not_found","protected_account","insufficient_posts","rate_limited","analysis_failed","unauthorized"].indexOf(msg) >= 0) sessionStorage.removeItem(pendingKey);
+    if (["request_failed","insufficient_credits","bad_request","user_not_found","protected_account","insufficient_posts","rate_limited","analysis_failed","unauthorized","wrapped_budget_exceeded","wrapped_unavailable"].indexOf(msg) >= 0) sessionStorage.removeItem(pendingKey);
     await refreshCreditsFromServer();
     throw new Error(msg);
   }
@@ -3812,7 +3812,8 @@ var PAYMENT_FUNCTION = "iyzico-checkout";
 
 // Sends only the package id. Price, currency and credits are decided on the server.
 async function startCreditPurchase(packageId) {
-  if (!activeCreditPackages().some(function (p) { return p.id === packageId; })) return "unknown_package";
+  var wrappedPack = packageId === "wrapped_credit_usd" && window.XORA_CONFIG?.WRAPPED_PURCHASE_ENABLED === true;
+  if (!wrappedPack && !activeCreditPackages().some(function (p) { return p.id === packageId; })) return "unknown_package";
   var sb = getSupabaseClient();
   var sessionRes = sb ? await sb.auth.getSession() : null;
   var session = sessionRes && sessionRes.data && sessionRes.data.session;

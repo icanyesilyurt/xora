@@ -47,7 +47,7 @@ window.WrappedArt = (() => {
     const here=post=>post&&({...post,link:!data.demo&&/^\d+$/.test(post.id)?"https://x.com/"+encodeURIComponent(data.handle)+"/status/"+post.id:""});
     if(index>=3&&index<=6){
       const q=index-3, period=data.editorial?.periods?.[q], stats=data.stats.quarters?.[q];
-      const covered=Date.parse(data.scope.end)>Date.UTC(2026,q*3,1);
+      const covered=data.demo ? Date.parse(data.scope.end)>Date.UTC(2026,q*3,1) : Date.now()>=Date.UTC(2026,q*3,1);
       const formats=stats?.formats||{}, dominant=Object.entries(formats).sort((a,b)=>b[1]-a[1])[0];
       const missing=!covered ? l("Dönem başlamadı","Period not started")
         : stats?.count>=4&&!data.editorial ? l("Bu arşivde dönem yorumu yok","Period commentary missing from this archive")

@@ -57,7 +57,7 @@
     <h2>Wrapped 2026</h2>
     <p id="adWrappedMetrics"></p>
     <form id="adWrappedSettings">
-      <p><label>Bireysel fiyat (USD) <input name="individual_price_cents" type="number" min="0.01" step="0.01" required></label></p>
+      <p>Bireysel Wrapped · 30 kredi · 10 USD</p>
       <p><label>Ajans profil fiyatı (USD) <input name="agency_price_cents" type="number" min="0.01" step="0.01" required></label></p>
       <p><label>X API sınırı (USD) <input name="x_limit" type="number" min="0.01" max="1.50" step="0.01" required></label></p>
       <p><label>AI ve render sınırı (USD) <input name="other_limit" type="number" min="0.01" max="0.50" step="0.01" required></label></p>
@@ -110,15 +110,12 @@
     var panel = document.getElementById("adWrapped");
     var form = document.getElementById("adWrappedSettings");
     var status = document.getElementById("adWrappedStatus");
-    var fields = {individual_price_cents:100,agency_price_cents:100,x_limit:1000000,other_limit:1000000,total_limit:1000000};
+    var fields = {agency_price_cents:100,x_limit:1000000,other_limit:1000000,total_limit:1000000};
     function update(data) {
       Object.entries(fields).forEach(function ([key,scale]) { form.elements[key].value = data.settings[key] / scale; });
-      var spent = data.spend.x + data.spend.other;
-      var average = data.spend.profiles ? spent / data.spend.profiles / 1000000 : 0;
       document.getElementById("adWrappedMetrics").textContent =
-        "Tamamlanan " + (data.jobs.done || 0) + " · Başarısız " + (data.jobs.failed || 0) +
-        " · Ajans teklifleri " + data.agency_quotes + " · X API " + money(data.spend.x/1000000,"USD") +
-        " · AI/render " + money(data.spend.other/1000000,"USD") + " · Profil ortalaması " + money(average,"USD");
+        "Tamamlanan " + (data.jobs.succeeded || 0) + " · Başarısız " + (data.jobs.failed || 0) +
+        " · Ajans teklifleri " + data.agency_quotes;
     }
     try { update(await call("xora_wrapped_admin")); } catch (_) { return; }
     panel.hidden = false;

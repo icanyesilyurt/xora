@@ -187,6 +187,7 @@ test('rarity follows the top-3 trait scores and legendary stays rare',()=>{
 });
 test('X timeline fetch reads 40 posts and excludes replies',()=>{
  const src=require('node:fs').readFileSync(require('node:path').join(__dirname,'../supabase/functions/analyze-real/index.ts'),'utf8');
- assert.match(src,/max_results=\$\{MAX_POSTS\}&exclude=replies/);
+ assert.match(src,/max_results=\$\{limit\}&exclude=replies/);
+ assert.match(src,/await timeline\(MAX_POSTS\)/);
  assert.equal(edge().POST_LIMIT??40,40);
 });

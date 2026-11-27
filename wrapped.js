@@ -5,12 +5,11 @@
   const art = window.WrappedArt;
   const purchaseEnabled = window.XORA_CONFIG?.WRAPPED_PURCHASE_ENABLED === true;
   const agencyQuoteEnabled = window.XORA_CONFIG?.WRAPPED_AGENCY_QUOTE_ENABLED === true;
-  const profileKeys=["lumen","mozaik","satir"];
   const get = value => value?.[result.locale] || "";
-  let result, position = 0, offer = null, returnFocus, filmProfile="lumen";
+  let result, position = 0, returnFocus;
   const labels = {
     collection:["Koleksiyon","Collection"],agencies:["Ajanslar","Agencies"],agencyFooter:["Ajanslar için Wrapped","Wrapped for agencies"],
-    intro:["X’teki yılın. On iki özgün kart, bir film ve sana özel bir koleksiyon.","Your year on X. Twelve original cards, a film and a collection of your own."],
+    intro:["X’teki yılını keşfet.","Discover your year on X."],
     buy:["Koleksiyonunu al · $10","Get your collection · $10"],demo:["Örneği izle","Explore the sample"],
     pricing:["Fiyat ve teslimat","Pricing and delivery"],salesPending:["Bireysel satış ve gerçek profil analizi henüz açılmadı.","Individual sales and live profile analysis are not yet open."],
     sample:["Örnek koleksiyon","Sample collection"],storyCards:["HİKÂYE KARTI","STORY CARDS"],personalFilm:["KİŞİSEL FİLM","PERSONAL FILM"],explore:["Koleksiyonu keşfet ↓","Explore the collection ↓"],
@@ -18,9 +17,9 @@
     exports:["Her kartın dikey ve kare sürümü","Every card in portrait and square"],videoExport:["Kişiselleştirilmiş dikey video","Personalized vertical video"],
     report:["Rapor","Report"],reportText:["Ayrıntılı analiz ve örneklem bilgisi","Detailed analysis and sample notes"],
     purchaseTitle:["Sıra senin yılında.","Now tell your year."],purchaseText:["X kullanıcı adını gir ve koleksiyonunu oluştur.","Enter your X username to create your collection."],
-    handle:["X kullanıcı adı","X username"],language:["Analiz dili","Analysis language"],submit:["Satın almaya devam et","Continue to purchase"],
-    orderConsent:["X hesabımın herkese açık 2026 gönderilerinin kişisel Wrapped koleksiyonum için işlenmesine izin veriyorum.","I agree to the use of my public 2026 posts to produce my personal Wrapped collection."],
-    linkX:["X hesabımı doğrula","Verify my X account"],
+    handle:["X kullanıcı adı","X username"],language:["Analiz dili","Analysis language"],submit:["Wrapped oluştur · 30 kredi","Generate Wrapped · 30 credits"],topup:["30 kredi al · 10 USD","Get 30 credits · $10 USD"],included:["12 aşama · 24 kart · Kişisel film","12 stories · 24 cards · Personal film"],working:["Wrapped hazırlanıyor…","Preparing your Wrapped…"],
+    orderConsent:["Bu profilin herkese açık 2026 gönderilerini analiz ettirmek için gerekli izne sahibim.","I have permission to analyze this profile’s public 2026 posts."],
+    price:["30 kredi · 10 USD","30 credits · $10 USD"],
     openX:["X’te aç","Open on X"],png:["Kartı indir","Download card"],square:["Kare PNG","Square PNG"],share:["Paylaş","Share"],
     downloadAll:["Koleksiyonu indir","Download collection"],shareNote:["Bu kartı ve X kullanıcı adımı bağlantıya sahip herkes görebilir.","Anyone with the link can view this card and my X username."],
     shareLink:["Paylaşım bağlantısı oluştur","Create a share link"],privacy:["Gizlilik","Privacy"],
@@ -50,14 +49,13 @@
       render();
     }
     renderSamples();
-    renderComparison();
   }
 
   function scopeLabel(data=result) {
     const {scope} = data;
     const fmt = new Intl.DateTimeFormat(getLang(), {dateStyle:"medium",timeZone:"UTC"});
-    return fmt.format(new Date(scope.start)) + " – " + fmt.format(new Date(Date.parse(scope.end) - 1)) +
-      " · UTC · " + scope.sample + " " + copy("örneklenen gönderi","sampled posts");
+    return copy("İncelenen gönderiler: ","Posts analyzed: ") + fmt.format(new Date(scope.start)) + " – " +
+      fmt.format(new Date(Date.parse(scope.end) - 1)) + " · UTC · " + scope.sample;
   }
 
   function renderCanvas(index,width,height,data=result) {
@@ -114,109 +112,9 @@
   }
 
   function renderSamples() {
-    const data=art.sample(getLang());
-    const gallery=byId("gallery");
-    if(gallery && !gallery.children.length){
-      for(let i=0;i<art.count;i++){
-        const button=document.createElement("button");
-        const canvas=document.createElement("canvas");
-        canvas.dataset.sample=i;
-        button.append(canvas,document.createElement("span"));
-        button.onclick=()=>openStory(art.sample(getLang()),i);
-        gallery.append(button);
-      }
-    }
     document.querySelectorAll("canvas[data-sample]").forEach(canvas=>{
-      const index=Number(canvas.dataset.sample);
-      art.draw(canvas,canvas.dataset.profile ? art.sample(getLang(),canvas.dataset.profile) : data,index,270,480,getLang());
-      const caption=canvas.nextElementSibling;
-      if(caption?.tagName==="SPAN" && canvas.parentNode.tagName==="BUTTON"){
-        caption.textContent=art.describe(data,index,getLang()).label;
-      }
+      art.draw(canvas,art.sample(getLang(),canvas.dataset.profile),Number(canvas.dataset.sample),270,480,getLang());
     });
-    const preview=byId("film-canvas");
-    if(preview && filmRequest===null) art.draw(preview,art.sample(getLang(),filmProfile),art.final,270,480,getLang());
-  }
-
-  function renderComparison() {
-    const grid=byId("compare-grid");
-    if(!grid) return;
-    const picker=byId("compare-chapter");
-    const current=Number(picker.value)||0;
-    const language=getLang();
-    const profiles=profileKeys.map(key=>art.sample(language,key));
-    picker.replaceChildren(...Array.from({length:art.count},(_,index)=>new Option(
-      String(index+1).padStart(2,"0")+" / "+art.describe(profiles[0],index,language).label,index
-    )));
-    picker.value=String(current);
-    picker.onchange=renderComparison;
-    if(!grid.children.length){
-      for(const key of profileKeys){
-        const article=document.createElement("article");
-        article.className="wr-compare-profile";
-        const canvas=document.createElement("canvas");
-        const info=document.createElement("div");
-        info.className="wr-compare-meta";
-        const actions=document.createElement("div");
-        actions.className="wr-actions";
-        for(const action of ["story","play","zip","mp4"]){
-          const button=document.createElement("button");
-          button.type="button";button.className="wr-quiet";
-          button.dataset.export=action;button.dataset.profile=key;
-          actions.append(button);
-        }
-        info.append(document.createElement("h3"),document.createElement("p"),actions);
-        article.append(canvas,info);grid.append(article);
-      }
-    }
-    profiles.forEach((profile,i)=>{
-      const [canvas,info]=grid.children[i].children;
-      const [heading,detail,actions]=info.children;
-      art.draw(canvas,profile,current,360,640,language);
-      canvas.setAttribute("role","img");
-      canvas.setAttribute("aria-label",art.describe(profile,current,language).label+" / "+profile.handle);
-      heading.textContent=profile.nickname[language];
-      detail.textContent=art.familyLabel(profile,language)+" · @"+profile.handle;
-      const [story,play,zip,mp4]=actions.children;
-      story.textContent=copy("12 kart","12 cards");
-      play.textContent=copy("Filmi izle","Watch film");
-      zip.textContent="ZIP";
-      mp4.textContent=copy("Sessiz MP4","Silent MP4");
-      story.onclick=()=>openStory(profile,current);
-      play.onclick=()=>{
-        if(filmRequest!==null)toggleFilm();
-        filmProfile=profile.previewKey;
-        byId("film-canvas").closest("section").scrollIntoView({block:"start"});
-        toggleFilm();
-      };
-      zip.onclick=()=>exportFile(zip,()=>exportCollection(profile),byId("compare-status"));
-      mp4.hidden=!videoMime&&!deterministicVideo;
-      mp4.onclick=()=>exportFile(mp4,()=>exportFilm(profile),byId("compare-status"));
-    });
-  }
-
-  let filmRequest=null;
-  function toggleFilm() {
-    const button=byId("film-play");
-    const preview=byId("film-canvas");
-    if(filmRequest!==null){
-      cancelAnimationFrame(filmRequest);
-      filmRequest=null;
-      button.textContent="▶";
-      button.setAttribute("aria-label",copy("Örnek filmi oynat","Play sample film"));
-      return;
-    }
-    const lang=getLang(),data=art.sample(lang,filmProfile);
-    const frames=Array.from({length:art.count},(_,i)=>renderCanvas(i,270,480,data));
-    const start=performance.now();
-    button.textContent="Ⅱ";
-    button.setAttribute("aria-label",copy("Örnek filmi durdur","Stop sample film"));
-    function paint(now){
-      if(now-start>=art.duration){toggleFilm();return;}
-      art.frame(preview,frames,Math.max(0,now-start),data,lang);
-      filmRequest=requestAnimationFrame(paint);
-    }
-    filmRequest=requestAnimationFrame(paint);
   }
 
   function textDownload(data,filename) {
@@ -376,169 +274,47 @@
     });
     new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
     localize();
-    art.ready.then(()=>{renderSamples();renderComparison();});
+    art.ready.then(()=>{renderSamples();});
     return;
   }
 
-  if (purchaseEnabled) {
-    byId("form").hidden = false;
-    byId("purchase-intro").dataset.wr = "purchaseText";
-    document.querySelector('[data-wr="pricing"]').dataset.wr = "buy";
-  }
-  byId("form").addEventListener("submit",async event => {
+  const form=byId("form"), status=byId("status"), submit=byId("submit"), pay=byId("pay");
+  submit.disabled=!purchaseEnabled;
+  if (!purchaseEnabled) status.dataset.wr="salesPending";
+  form.addEventListener("submit",async event=>{
     event.preventDefault();
-    if (!purchaseEnabled) return;
-    const button = byId("submit");
-    button.disabled = true;
-    byId("pay").hidden = true;
-    byId("link-x").hidden = true;
-    offer = null;
-    byId("share-consent").checked = false;
-    byId("share-status").replaceChildren();
-    byId("status").textContent = copy("Wrapped işleniyor…","Preparing your Wrapped…");
+    if (!purchaseEnabled || !form.reportValidity()) return;
+    submit.disabled=true;
+    pay.hidden=true;
+    status.textContent="";
     try {
-      const client = await sessionClient(true);
-      if (!client) return;
-      const handle = byId("handle").value;
-      const response = await client.functions.invoke("analyze-real",{
-        body:{mode:"wrapped",handle,locale:byId("analysis-lang").value,consent:byId("order-consent").checked}
+      if (!await sessionClient(true)) return;
+      byId("thinking").hidden=false;
+      const data=await requestRealAnalysis("wrapped",{
+        handle:byId("handle").value.trim().replace(/^@/,"").toLowerCase(),
+        locale:byId("analysis-lang").value,consent:byId("order-consent").checked
       });
-      if (!response.error && response.data?.status === "payment_required" && Number.isSafeInteger(response.data.price_cents)) {
-        offer = {handle,amount:response.data.price_cents};
-        const price = new Intl.NumberFormat(getLang(),{style:"currency",currency:"USD"}).format(offer.amount/100);
-        byId("pay").textContent = copy("iyzico ile öde · ","Pay with iyzico · ") + price + " · @" + handle.replace(/^@/,"");
-        byId("pay").hidden = false;
-        byId("status").textContent = "";
-        return;
-      }
-      if (response.error || response.data?.status !== "ok") {
-        const body = await response.error?.context?.json?.().catch(() => null);
-        const messages = {
-          wrapped_invitation_required:["Bu hesap için Wrapped erişimi henüz açılmadı.","Wrapped access is pending for this account."],
-          wrapped_x_identity_required:["Devam etmek için yazdığın X hesabını doğrula.","Verify the X account you entered to continue."],
-          wrapped_order_conflict:["Bu X profili için zaten bir sipariş bulunuyor.","An order already exists for this X profile."],
-          wrapped_insufficient_posts:["Analiz için yeterli gönderi yok.","There are too few posts to produce an analysis."],
-          wrapped_budget_exceeded:["Profilin üretim bütçesi doldu.","This profile has reached its production budget."]
-        };
-        byId("status").textContent = copy(...(messages[body?.code] || ["Wrapped şu anda kullanılamıyor.","Wrapped is currently unavailable."]));
-        if (body?.code === "wrapped_x_identity_required") byId("link-x").hidden = false;
-        if (["wrapped_failed","wrapped_insufficient_posts","wrapped_budget_exceeded","wrapped_rate_limited","wrapped_profile_unavailable","wrapped_analysis_failed"].includes(body?.code)) {
-          const refund = await client.functions.invoke(PAYMENT_FUNCTION,{body:{action:"refund_wrapped",handle,locale:getLang()}});
-          if (refund.data?.refund_state === "refunded") {
-            byId("status").textContent += " " + copy("Ücret iade edildi.","The payment was refunded.");
-          } else if (refund.error || refund.data?.refund_state) {
-            byId("status").textContent += " " + copy("İade durumu inceleniyor.","The refund status is being reviewed.");
-          }
-        }
-        return;
-      }
-      openStory(response.data.result,0);
-      byId("status").textContent = "";
-    } catch {
-      byId("status").textContent = copy("Wrapped açılamadı.","Wrapped could not be opened.");
-    } finally { button.disabled = false; }
+      openStory(data,0);
+    } catch(error) {
+      if (error.message==="insufficient_credits") pay.hidden=false;
+      status.textContent=error.message==="wrapped_unavailable" ? copy(...labels.salesPending)
+        : error.message==="wrapped_budget_exceeded" ? copy("Analiz maliyet sınırına ulaştı. Kullanılan krediler iade edildi.","The analysis reached its cost limit. Credits were restored.")
+        : realErrorMessage(error);
+    } finally {
+      byId("thinking").hidden=true;
+      submit.disabled=false;
+    }
   });
-  byId("link-x").onclick = async event => {
-    if (!purchaseEnabled) return;
-    const button = event.currentTarget;
-    button.disabled = true;
+  pay.onclick=async()=>{
+    pay.disabled=true;
     try {
-      const client = await sessionClient(true);
-      if (!client) return;
-      const {data:{user}} = await client.auth.getUser();
-      if (!user) throw new Error("auth");
-      sessionStorage.setItem("xora_wrapped_link",JSON.stringify({
-        owner:user.id,handle:byId("handle").value,locale:byId("analysis-lang").value
+      sessionStorage.setItem("xora_wrapped_checkout_form",JSON.stringify({
+        handle:byId("handle").value,locale:byId("analysis-lang").value
       }));
-      const returnUrl = new URL("/wrapped?link=x",location.origin).href;
-      const {error} = await client.auth.linkIdentity({provider:"x",options:{redirectTo:returnUrl}});
-      if (error) throw error;
-    } catch {
-      sessionStorage.removeItem("xora_wrapped_link");
-      byId("status").textContent = copy("X hesabı doğrulaması başlatılamadı.","Could not start X account verification.");
-    } finally { button.disabled = false; }
-  };
-
-  async function identityReturn() {
-    const params = new URLSearchParams(location.search);
-    if (params.get("link") !== "x") return;
-    history.replaceState(null,"",location.pathname+"#purchase");
-    const pending = sessionStorage.getItem("xora_wrapped_link");
-    sessionStorage.removeItem("xora_wrapped_link");
-    try {
-      const saved = pending && JSON.parse(pending);
-      const code = params.get("code");
-      if (!saved || !code) throw new Error("oauth");
-      const client = await sessionClient(true);
-      if (!client) return;
-      const before = await client.auth.getUser();
-      if (before.data.user?.id !== saved.owner) throw new Error("oauth");
-      const after = await client.auth.exchangeCodeForSession(code);
-      if (after.error || after.data.user?.id !== saved.owner) throw new Error("oauth");
-      byId("handle").value = saved.handle;
-      byId("analysis-lang").value = saved.locale;
-      byId("status").textContent = copy("X hesabı bağlandı. İznini onaylayıp devam et.","X account linked. Confirm consent to continue.");
-    } catch {
-      byId("status").textContent = copy("X hesabı doğrulanamadı.","Could not verify your X account.");
+      await startCreditPurchase("wrapped_credit_usd");
     }
-  }
-  byId("pay").onclick = async event => {
-    if (!purchaseEnabled || !offer) return;
-    const button = event.currentTarget;
-    button.disabled = true;
-    try {
-      const client = await sessionClient(true);
-      if (!client) return;
-      const {data,error} = await client.functions.invoke(PAYMENT_FUNCTION,{body:{
-        action:"create",package_id:"wrapped_2026",handle:offer.handle,locale:getLang(),expected_price_cents:offer.amount
-      }});
-      if (error || data?.status !== "ok") throw new Error("checkout");
-      if (data.payment_status === "completed" && /^[0-9a-f-]{36}$/i.test(data.purchase_id || "")) {
-        location.assign("wrapped.html?payment=completed&purchase="+data.purchase_id);
-      } else if (/^https:\/\/([a-z0-9-]+\.)*iyzipay\.com(?:[/?#]|$)/.test(data.payment_page_url || "")) {
-        location.assign(data.payment_page_url);
-      } else if (!mountIyzicoCheckout(data.checkout_form_content)) throw new Error("checkout");
-    } catch {
-      byId("status").textContent = copy("Ödeme açılamadı. Güncel fiyat için tekrar kontrol et.","Could not open checkout. Check again for the current price.");
-    } finally { button.disabled = false; }
+    finally { pay.disabled=false; }
   };
-
-  async function paymentReturn() {
-    const params = new URLSearchParams(location.search);
-    if (!params.has("payment")) return;
-    const purchase = params.get("purchase") || "";
-    const status = byId("status");
-    if (!/^[0-9a-f-]{36}$/i.test(purchase)) {
-      status.textContent = copy("Ödeme doğrulanamadı.","Payment could not be verified.");
-      return;
-    }
-    try {
-      const client = await sessionClient(true);
-      if (!client) return;
-      const {data,error} = await client.functions.invoke(PAYMENT_FUNCTION,{body:{
-        action:"verify",package_id:"wrapped_2026",purchase_id:purchase
-      }});
-      if (error || data?.status !== "ok") throw new Error("verify");
-      if (data.payment_status === "completed") {
-        if (!/^[a-z0-9_]{1,15}$/.test(data.handle || "")) throw new Error("verify");
-        byId("handle").value = data.handle;
-        if (languages.includes(data.analysis_locale)) {
-          byId("analysis-lang").value = data.analysis_locale;
-        }
-        status.textContent = copy("Ödeme doğrulandı. Wrapped’ı açabilirsin.","Payment verified. You can open your Wrapped.");
-        const form = byId("form");
-        if (data.refund_state) {
-          status.textContent = data.refund_state === "refunded" ? copy("Ücret iade edildi.","The payment was refunded.")
-            : copy("İade durumu inceleniyor.","The refund status is being reviewed.");
-        } else {
-          form.dispatchEvent(new Event("submit",{cancelable:true}));
-        }
-      } else {
-        status.textContent = data.payment_status === "pending" ? copy("Ödeme doğrulaması bekleniyor.","Payment verification is pending.")
-          : copy("Ödeme tamamlanmadı.","Payment did not complete.");
-      }
-    } catch { status.textContent = copy("Ödeme doğrulanamadı.","Payment could not be verified."); }
-  }
   byId("share-button").onclick = async event => {
     const status = byId("share-status");
     if (!byId("share-consent").checked) {
@@ -606,7 +382,6 @@
     if(!byId("share-panel").hidden) byId("share-consent").focus();
   };
   byId("demo").onclick=()=>openStory(art.sample(getLang()),0);
-  byId("film-play").onclick=toggleFilm;
   for (const [id,w,h] of [["portrait",1080,1920],["square",1080,1080],["banner",1500,500]]) {
     byId(id).onclick = () => downloadCanvas(renderCanvas(id === "banner" ? art.final : position,w,h),"xora-wrapped-" + id + ".png");
   }
@@ -618,7 +393,6 @@
   window.WrappedMP4?.isSupported().then(supported=>{
     deterministicVideo=supported;
     video.hidden=!supported&&!videoMime;
-    renderComparison();
   });
   const languages = ["tr","en","es","pt","ar","fr","de","it","ja","ko","zh","ru","id","th"];
   for (const code of languages) {
@@ -628,9 +402,23 @@
   byId("analysis-lang").value = getLang();
   new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
   localize();
-  art.ready.then(()=>{renderSamples();renderComparison();});
-  if (purchaseEnabled) {
-    identityReturn();
-    paymentReturn();
+  art.ready.then(()=>{renderSamples();});
+  if (purchaseEnabled) handlePaymentReturn().then(payment=>{
+    if (!payment) return;
+    const draft=JSON.parse(sessionStorage.getItem("xora_wrapped_checkout_form") || "null");
+    if (!draft) return;
+    byId("handle").value=draft.handle || "";
+    if (languages.includes(draft.locale)) byId("analysis-lang").value=draft.locale;
+    if (payment.status !== "pending") sessionStorage.removeItem("xora_wrapped_checkout_form");
+  }).catch(()=>{});
+  const analysisId=new URLSearchParams(location.search).get("analysis");
+  if (/^\d+$/.test(analysisId || "")) {
+    initSession().then(async()=>{
+      const client=getSupabaseClient();
+      if (!client || !isLoggedIn()) return;
+      const {data}=await client.from("analyses").select("result").eq("id",analysisId)
+        .eq("analysis_type","wrapped").maybeSingle();
+      if (data?.result?.meta?.tier==="real") openStory(data.result,0);
+    }).catch(()=>{});
   }
 })();

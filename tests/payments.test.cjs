@@ -74,10 +74,6 @@ function iyzicoMock(){
     price:req&&req.price,paidPrice:req&&req.paidPrice,currency:req&&req.currency,itemTransactions:req?[{itemId:req.basketItems[0].id,price:req.basketItems[0].price,paidPrice:req.basketItems[0].price}]:[]};
    return Response.json(state.detail?state.detail(ok):ok);
   }
-  if(u.pathname==='/v2/payment/refund'){
-   const signature=crypto.createHmac('sha256',SECRET).update([body.paymentId,Number(body.price),body.currency,body.conversationId].join(':')).digest('hex');
-   return Response.json({...body,status:'success',signature});
-  }
   throw new Error('unexpected path '+u.pathname);
  }
  return {fetch,calls,state,inits};
@@ -118,36 +114,26 @@ async function withFunction(run,{env,mock}={}){
  }finally{await db.close();}
 }
 
-test('Wrapped resumes checkout, verifies the owner on return and refunds a failed collection once',async()=>{
+test('the $10 Wrapped pack uses the normal iyzico callback and credit ledger',async()=>{
  await withFunction(async({db,fn,mock})=>{
-  await db.exec(fs.readFileSync('supabase/migrations/20261127120000_xora_wrapped.sql','utf8'));
-  await db.exec(fs.readFileSync('supabase/migrations/20261127130000_xora_wrapped_orders.sql','utf8'));
+  for(const name of ['20261127120000_xora_wrapped','20261127130000_xora_wrapped_orders','20261127230000_xora_wrapped_real']){
+   await db.exec(fs.readFileSync('supabase/migrations/'+name+'.sql','utf8'));
+  }
+  assert.equal((await api(fn,{action:'create',package_id:'wrapped_credit_usd'},A)).status,503);
   await db.exec('update xora_wrapped_settings set live_enabled=true,post_read_cost=5000,user_read_cost=10000,ai_call_ceiling=500000');
-  await q(db,"insert into xora_wrapped_jobs(owner_id,handle,profile_id,consent_at,analysis_locale) values($1,'alice','42',now(),'tr')",[A]);
-  const request={action:'create',package_id:'wrapped_2026',handle:'alice',expected_price_cents:1000};
-  const init=await api(fn,request,A);
-  const purchase=await init.json();
-  assert.equal(init.status,200,JSON.stringify(purchase));
-  mock.state.detail=()=>({status:'success',paymentStatus:'PENDING'});
-  const resumed=await(await api(fn,request,A)).json();
-  assert.equal(resumed.purchase_id,purchase.purchase_id);
-  assert.equal(resumed.payment_page_url,purchase.payment_page_url);
-  assert.equal(mock.calls.filter(call=>call.path===INIT).length,1);
-  mock.state.detail=null;
-  const verify={action:'verify',package_id:'wrapped_2026',purchase_id:purchase.purchase_id};
-  assert.equal((await api(fn,verify,B)).status,404);
-  const verified=await(await api(fn,verify,A)).json();
-  assert.equal(verified.payment_status,'completed');
-  assert.equal(verified.handle,'alice');
-  assert.equal(verified.analysis_locale,'tr');
-  const refund={action:'refund_wrapped',handle:'alice'};
-  assert.equal((await(await api(fn,refund,A)).json()).refund_state,null);
-  await db.exec("update xora_wrapped_jobs set state='failed' where handle='alice'");
-  assert.equal((await(await api(fn,refund,B)).json()).refund_state,null);
-  assert.equal((await(await api(fn,refund,A)).json()).refund_state,'refunded');
-  assert.equal((await(await api(fn,refund,A)).json()).refund_state,'refunded');
-  assert.equal(mock.calls.filter(call=>call.path==='/v2/payment/refund').length,1);
-  assert.equal(await balance(db,A),100);
+  const order=await api(fn,{action:'create',package_id:'wrapped_credit_usd',credits:99,amount:1},A);
+  assert.equal(order.status,200);
+  const {purchase_id}=await order.json();
+  const token=[...mock.inits.keys()][0];
+  const charge=mock.inits.get(token);
+  assert.equal(charge.currency,'USD');
+  assert.equal(charge.price,'10.00');
+  const response=await callback(fn,token);
+  assert.equal(new URL(response.headers.get('location')).pathname,'/xora/wrapped.html');
+  await callback(fn,token);
+  assert.equal(await balance(db,A),130);
+  assert.equal((await purchase(db,purchase_id)).status,'completed');
+  assert.equal((await ledger(db,A)).length,1);
  },{env:{...ENV,XORA_WRAPPED_LICENSE_APPROVED:'true',XORA_WRAPPED_CHECKOUT_ENABLED:'true'}});
 });
 

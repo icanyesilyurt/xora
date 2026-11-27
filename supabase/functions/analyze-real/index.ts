@@ -1,9 +1,9 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.116.0";
 import { analysisSchema, analysisSystemPrompt, analysisUserInput, normalizeAnalysis, ANALYSIS_VERSION, POST_LIMIT } from "./real-analysis.ts";
 import { traitLabel } from "./labels.ts";
-import { collectWrapped, wrappedStats, wrappedEditorial, WRAPPED_FAMILIES, WRAPPED_PICKS, WRAPPED_QUOTE_LIMIT } from "./wrapped.ts";
+import { wrappedSample, wrappedStats, wrappedEditorial, WRAPPED_FAMILIES, WRAPPED_PICKS, WRAPPED_QUOTE_LIMIT } from "./wrapped.ts";
 
-type Mode = "mirror" | "stalk" | "match";
+type Mode = "mirror" | "stalk" | "match" | "wrapped";
 // The DB contract already accepts every planned locale. The edge function serves a locale only
 // once it has an entry in REAL_LOCALES plus nickname quality rules and fallback aliases below.
 const PLANNED_LOCALES = ["tr","en","es","pt","it","fr","de","ru","ja","ko","zh","ar","id","th"] as const;
@@ -55,7 +55,7 @@ const CACHE_DAYS = 14;
 // Recent posts per account. Replies are excluded at the X API so the sample is the account's own
 // posts, quotes and reposts; fewer posts read means lower X API cost per analysis.
 const MAX_POSTS = POST_LIMIT;
-const COST: Record<Mode, number> = { mirror: 5, stalk: 5, match: 10 };
+const COST: Record<Mode, number> = { mirror: 5, stalk: 5, match: 10, wrapped: 30 };
 function json(body: unknown, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
@@ -135,40 +135,52 @@ const OWN_VOICE_RULES = [
   "If own_voice_evidence is \"thin\", keep personality claims light and build the result from interests and sharing behaviour instead of inventing traits. Do not mention that the evidence is thin."
 ];
 
-async function getDataset(service: any, username: string): Promise<Dataset> {
+async function getDataset(service: any, username: string, wrapped?: {maxPosts:number}): Promise<Dataset> {
   const nowIso = new Date().toISOString();
   const cached = await service.from("x_cache").select("x_user_id,username,profile,posts,expires_at").eq("username", username).gt("expires_at", nowIso).maybeSingle();
-  if (!cached.error && cached.data) return { profile: cached.data.profile, posts: cached.data.posts || [], cache_hit: true };
+  if (!wrapped && !cached.error && cached.data) return { profile: cached.data.profile, posts: cached.data.posts || [], cache_hit: true };
 
   const bearer = Deno.env.get("X_BEARER_TOKEN");
   if (!bearer) throw new Error("x_api_not_configured");
   const headers = { Authorization: `Bearer ${bearer}` };
-  const uRes = await fetch(`https://api.x.com/2/users/by/username/${encodeURIComponent(username)}?user.fields=id,name,username,description,protected`, { headers, signal:AbortSignal.timeout(20000) });
-  if (uRes.status === 404) throw new Error("user_not_found");
-  if (uRes.status === 429) throw new Error("rate_limited");
-  if (!uRes.ok) { await reportXError(uRes,"profile_lookup"); throw new Error("x_api_error"); }
-  const uJson = await uRes.json();
-  const profile = uJson.data;
-  if (!profile) throw new Error("user_not_found");
-  if (profile.protected) throw new Error("protected_account");
+  async function readProfile() {
+    const uRes = await fetch(`https://api.x.com/2/users/by/username/${encodeURIComponent(username)}?user.fields=id,name,username,description,protected`, { headers, signal:AbortSignal.timeout(20000) });
+    if (uRes.status === 404) throw new Error("user_not_found");
+    if (uRes.status === 429) throw new Error("rate_limited");
+    if (!uRes.ok) { await reportXError(uRes,"profile_lookup"); throw new Error("x_api_error"); }
+    const uJson = await uRes.json();
+    const profile = uJson.data;
+    if (!profile) throw new Error("user_not_found");
+    if (profile.protected) throw new Error("protected_account");
+    return profile;
 
+  }
+  const freshCache = !cached.error && cached.data?.profile?.protected === false && /^\d+$/.test(String(cached.data.profile.id)) ? cached.data : null;
+  const profile = wrapped && freshCache ? freshCache.profile : await readProfile();
   const fields = "created_at,lang,public_metrics,referenced_tweets";
-  const tRes = await fetch(`https://api.x.com/2/users/${profile.id}/tweets?max_results=${MAX_POSTS}&exclude=replies&tweet.fields=${encodeURIComponent(fields)}`, { headers, signal:AbortSignal.timeout(20000) });
-  if (tRes.status === 429) throw new Error("rate_limited");
-  if (!tRes.ok) { await reportXError(tRes,"tweets_fetch"); throw new Error("x_api_error"); }
-  const tJson = await tRes.json();
-  const posts: Post[] = (tJson.data || []).map((p: any) => ({
-    id: String(p.id),
-    text: String(p.text || "").slice(0, 500),
-    created_at: p.created_at || null,
-    lang: p.lang || null,
-    type: postType(p.referenced_tweets),
-    metrics: {
-      likes: Number(p.public_metrics?.like_count || 0),
-      replies: Number(p.public_metrics?.reply_count || 0),
-      reposts: Number(p.public_metrics?.retweet_count || 0),
-    },
-  }));
+  async function timeline(limit:number, window?: {start:number;end:number}) {
+    const dates = window ? "&start_time=" + encodeURIComponent(new Date(window.start).toISOString()) +
+      "&end_time=" + encodeURIComponent(new Date(window.end).toISOString()) : "";
+    const extras = wrapped ? ",withheld" : "";
+    const tRes = await fetch(`https://api.x.com/2/users/${profile.id}/tweets?max_results=${limit}&exclude=replies&tweet.fields=${encodeURIComponent(fields+extras)}${dates}`, {headers,signal:AbortSignal.timeout(wrapped ? 8000 : 20000)});
+    if (window && [400,403,422].includes(tRes.status)) return null;
+    if (tRes.status === 429) throw new Error("rate_limited");
+    if (!tRes.ok) { await reportXError(tRes,"tweets_fetch"); throw new Error("x_api_error"); }
+    const tJson = await tRes.json();
+    const rows = tJson.data || [];
+    if (wrapped && (!Array.isArray(rows) || rows.length > limit || (tJson.errors?.length && !tJson.data))) throw new Error("x_api_error");
+    return rows.filter((p:any) => !wrapped || !p.withheld).map((p:any):Post => ({
+      id:String(p.id),text:String(p.text || "").slice(0,500),created_at:p.created_at || null,lang:p.lang || null,
+      type:postType(p.referenced_tweets),
+      metrics:{likes:Number(p.public_metrics?.like_count || 0),replies:Number(p.public_metrics?.reply_count || 0),
+        reposts:Number(p.public_metrics?.retweet_count || 0)}
+    }));
+  }
+  if (wrapped) {
+    const sample = await wrappedSample<Post>(freshCache?.posts || [],Date.now(),wrapped.maxPosts,timeline);
+    return {profile,posts:sample,cache_hit:!!freshCache};
+  }
+  const posts = (await timeline(MAX_POSTS)) || [];
   if (posts.length < 6) throw new Error("insufficient_posts");
 
   const expires = new Date(Date.now() + CACHE_DAYS * 86400000).toISOString();
@@ -542,88 +554,15 @@ async function analyzeSerious(profile:any, posts:Post[], locale:Locale="tr") {
   return {...normalizeAnalysis(raw,posts,profile),locale,ts:new Date().toISOString()};
 }
 
-async function wrappedRequest(req: Request, body: any) {
-  const url = Deno.env.get("SUPABASE_URL");
-  const anon = Deno.env.get("SUPABASE_ANON_KEY");
-  const key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-  if (!url || !anon || !key) return json({code:"server_config"}, 500);
-  const client = createClient(url, anon, {global:{headers:{Authorization:req.headers.get("Authorization") || ""}}});
-  const {data:{user},error} = await client.auth.getUser();
-  if (error || !user) return json({code:"unauthorized"}, 401);
-  const service = createClient(url, key, {auth:{persistSession:false}});
-  let handle: string;
-  try { handle = cleanHandle(body.handle); } catch { return json({code:"bad_request"}, 400); }
-  const locale = body.locale;
-  if (!isRealLocale(locale)) return json({code:"bad_request"}, 400);
-  const owned = () => service.from("xora_wrapped_jobs").select("*").eq("owner_id", user.id).eq("season",2026).eq("handle",handle);
-  let lookup = await owned().maybeSingle();
-  if (lookup.error) return json({code:"wrapped_unavailable"},503);
-  if (lookup.data?.state === "done") return json({status:"ok",result:lookup.data.result});
-  if (lookup.data?.state === "failed") return json({code:"wrapped_failed"},409);
-  const mayCreate = !lookup.data && body.consent === true &&
-    Deno.env.get("XORA_WRAPPED_CHECKOUT_ENABLED") === "true";
-  if (!lookup.data && !mayCreate) return json({code:"wrapped_invitation_required"},403);
-  const bearer = Deno.env.get("X_BEARER_TOKEN");
-  const inputRate = Number(Deno.env.get("XORA_WRAPPED_AI_INPUT_MICROS_PER_MILLION"));
-  const outputRate = Number(Deno.env.get("XORA_WRAPPED_AI_OUTPUT_MICROS_PER_MILLION"));
-  const settings = await service.from("xora_wrapped_settings").select("*").eq("singleton",true).single();
-  const cfg = settings.data;
-  if (settings.error || !cfg?.live_enabled || Deno.env.get("XORA_WRAPPED_LICENSE_APPROVED") !== "true" ||
-      !bearer || !(cfg.post_read_cost > 0 && cfg.user_read_cost > 0 && cfg.ai_call_ceiling > 0) ||
-      ![inputRate,outputRate].every(rate => Number.isSafeInteger(rate) && rate > 0)) {
-    return json({code:"wrapped_unavailable"},503);
-  }
-  try { getAIConfig(); } catch { return json({code:"wrapped_unavailable"},503); }
-  const maxPosts = Math.min(298,Math.floor((Math.min(cfg.x_limit,cfg.total_limit-cfg.ai_call_ceiling)-cfg.user_read_cost)/cfg.post_read_cost));
-  if (maxPosts < 10) return json({code:"wrapped_budget_exceeded"},503);
-  if (mayCreate) {
-    const created = await service.rpc("xora_wrapped_create_order",{p_owner:user.id,p_handle:handle,p_locale:locale});
-    if (created.error) {
-      const reason = created.error.message;
-      if (reason === "wrapped_x_identity_required") return json({code:reason},403);
-      if (reason === "wrapped_order_conflict") return json({code:reason},409);
-      return json({code:"wrapped_unavailable"},503);
-    }
-    lookup = await owned().maybeSingle();
-  }
-  const job = lookup.data;
-  if (lookup.error || !job) return json({code:"wrapped_unavailable"},503);
-  if (job.state === "done") return json({status:"ok",result:job.result});
-  const staleStart = new Date(Date.now()-15*60*1000).toISOString();
-  if (job.state === "running" && job.started_at && Date.parse(job.started_at) < Date.parse(staleStart)) {
-    const expired = await service.from("xora_wrapped_jobs").update({state:"failed",error_code:"wrapped_analysis_timeout"})
-      .eq("id",job.id).eq("state","running").lt("started_at",staleStart).select("id").maybeSingle();
-    if (expired.data) return json({code:"wrapped_failed"},409);
-  }
-  if (!job.consent_at || Date.parse(job.consent_at) > Date.now() || !["ready","awaiting_payment"].includes(job.state)) {
-    return json({code:"wrapped_" + job.state},409);
-  }
-  if (!/^\d+$/.test(job.profile_id ?? "")) return json({code:"wrapped_invitation_required"},403);
-  if (job.state === "awaiting_payment") {
-    if (Deno.env.get("XORA_WRAPPED_CHECKOUT_ENABLED") !== "true") return json({code:"wrapped_unavailable"},503);
-    return json({status:"payment_required",price_cents:cfg.individual_price_cents});
-  }
-  const claimed = await service.from("xora_wrapped_jobs").update({state:"running",analysis_locale:locale,started_at:new Date().toISOString()})
-    .eq("id",job.id).eq("owner_id",user.id).eq("state","ready").select("id").maybeSingle();
-  if (claimed.error || !claimed.data) return json({code:"wrapped_running"},409);
-  try {
-    async function reserve(operation: "user" | "posts" | "analysis", units: number) {
-      const reservation = await service.rpc("xora_wrapped_reserve",{
-        p_job:job.id,p_category:operation === "analysis" ? "other" : "x",p_units:units,p_operation:operation
-      }).single();
-      if (reservation.error) throw new Error(reservation.error.message);
-      const {reservation_id,unit_cost} = reservation.data;
-      return {settle:async (actual:number) => {
-        const settled = await service.from("xora_wrapped_charges").update({amount:actual*unit_cost})
-          .eq("id",reservation_id).eq("job_id",job.id);
-        if (settled.error) throw new Error("wrapped_budget_settlement");
-      }};
-    }
-    const {end,posts} = await collectWrapped({handle,bearer,now:Date.now(),maxPosts,reserve,bindProfile:async id => {
-      if (id !== job.profile_id) throw new Error("wrapped_profile_unavailable");
-    }});
-    if (posts.length < 6) throw new Error("wrapped_insufficient_posts");
-
+async function analyzeWrapped(service:any, handle:string, locale:Locale, cfg:any) {
+    const maxPosts = Math.min(200,Math.floor((Math.min(1500000,cfg.x_limit,cfg.total_limit-cfg.ai_call_ceiling)-cfg.user_read_cost)/cfg.post_read_cost));
+    if (maxPosts < 5) throw new Error("wrapped_budget_exceeded");
+    const {posts:dataset} = await getDataset(service,handle,{maxPosts});
+    const posts = dataset.filter((post):post is Post & {created_at:string;type:"original"|"reply"|"quote"} =>
+      post.created_at !== null && post.type !== "repost");
+    if (posts.length < 6) throw new Error("insufficient_posts");
+    const inputRate = Number(Deno.env.get("XORA_WRAPPED_AI_INPUT_MICROS_PER_MILLION"));
+    const outputRate = Number(Deno.env.get("XORA_WRAPPED_AI_OUTPUT_MICROS_PER_MILLION"));
     const indices = Array.from({length:Math.min(POST_LIMIT,posts.length)},(_,i) =>
       Math.floor(i*posts.length/Math.min(POST_LIMIT,posts.length)));
     const evidence = indices.map(i => posts[i]);
@@ -653,7 +592,6 @@ async function wrappedRequest(req: Request, body: any) {
     const inputUpper = new TextEncoder().encode(userInput + system + JSON.stringify(schema)).length + 4096;
     const upperCost = Math.ceil((inputUpper*inputRate + maxOutput*outputRate)/1000000);
     if (upperCost > cfg.ai_call_ceiling) throw new Error("wrapped_budget_exceeded");
-    await reserve("analysis",1);
     const raw = await requestAI({
       system,user:userInput,schema,name:"xora_wrapped",maxOutputTokens:maxOutput,maxTokens:maxOutput,temperature:0.25
     });
@@ -675,23 +613,13 @@ async function wrappedRequest(req: Request, body: any) {
       text:name,tagline,icon:"✦",source:"ai",attempts:1
     });
     const result = {
-      handle, locale, nickname:mirror.nickname, tagline:mirror.tagline, icon:mirror.profile_emoji,
+      handle, locale, meta:{tier:"real",mode:"wrapped"}, nickname:mirror.nickname, tagline:mirror.tagline, icon:mirror.profile_emoji,
       scores:mirror.top_behaviors, rarity:mirror.rarity, comment:mirror.comment.mirror, stats, editorial,
       topics:topics.filter((t:{label:string;count:number}) => t.label && t.count).sort((a:any,b:any) => b.count-a.count),
       words:signals.top_words, copy:Object.fromEntries(extras.map(field => [field,field === "period_notes" ? editorial.change : validCopy(raw[field],220)])),
-      scope:{start:"2026-01-01T00:00:00.000Z",end:new Date(end).toISOString(),timezone:"UTC",sample:posts.length}
+      scope:{start:new Date(posts[0].created_at).toISOString(),end:new Date(Date.parse(posts[posts.length-1].created_at)+1).toISOString(),timezone:"UTC",sample:posts.length}
     };
-    const saved = await service.from("xora_wrapped_jobs").update({state:"done",result})
-      .eq("id",job.id).eq("state","running").select("id").single();
-    if (saved.error) throw new Error("wrapped_save_error");
-    return json({status:"ok",result});
-  } catch (e) {
-    const message = e instanceof Error ? e.message : "";
-    const codes = ["wrapped_budget_exceeded","wrapped_insufficient_posts","wrapped_rate_limited","wrapped_profile_unavailable"];
-    const code = codes.includes(message) ? message : "wrapped_analysis_failed";
-    await service.from("xora_wrapped_jobs").update({state:"failed",error_code:code}).eq("id",job.id).eq("state","running");
-    return json({code},code === "wrapped_insufficient_posts" ? 422 : 503);
-  }
+    return result;
 }
 
 function normalizeMatchAI(raw:any, a:string, b:string, resA:any, resB:any, locale:Locale) {
@@ -712,7 +640,7 @@ async function analyzeMatch(service:any,a:string,b:string,locale:Locale) {
   return normalizeMatchAI(ai,a,b,shims[0],shims[1],locale);
 }
 function validateRequest(body:any) {
-  if(!body || !["mirror","stalk","match"].includes(body.mode) || !isRealLocale(body.locale) || typeof body.request_id!=="string" || !/^[a-zA-Z0-9_-]{8,80}$/.test(body.request_id)) throw new Error("bad_request");
+  if(!body || !["mirror","stalk","match","wrapped"].includes(body.mode) || !isRealLocale(body.locale) || typeof body.request_id!=="string" || !/^[a-zA-Z0-9_-]{8,80}$/.test(body.request_id)) throw new Error("bad_request");
   const handles=body.mode==="match"?[cleanHandle(body.handle_a ?? body.handles?.[0]),cleanHandle(body.handle_b ?? body.handles?.[1])]:[cleanHandle(body.handle)];
   if(handles.length===2 && handles[0]===handles[1]) throw new Error("bad_request");
   return {mode:body.mode as Mode,locale:body.locale as Locale,handles,requestId:body.request_id};
@@ -722,7 +650,6 @@ async function main(req: Request) {
   if(req.method!=="POST") return json({status:"error",code:"method_not_allowed"},405);
   let body:any, input:ReturnType<typeof validateRequest>;
   try {body=await req.json();} catch {return json({status:"error",code:"bad_request"},400);}
-  if (body?.mode === "wrapped") return wrappedRequest(req,body);
   try {input=validateRequest(body);} catch {return json({status:"error",code:"bad_request"},400);}
   const url=Deno.env.get("SUPABASE_URL")||"",anon=Deno.env.get("SUPABASE_ANON_KEY")||"",key=Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")||"";
   if(!url||!anon||!key) return json({status:"error",code:"server_config"},500);
@@ -737,6 +664,15 @@ async function main(req: Request) {
   const service=createClient(url,key,{auth:{persistSession:false}});
   const {mode,locale,handles,requestId}=input;
   const reference=requestId;
+  let wrappedConfig:any;
+  if (mode === "wrapped") {
+    if (body.consent !== true) return json({status:"error",code:"bad_request"},400);
+    if (Deno.env.get("XORA_WRAPPED_LICENSE_APPROVED") !== "true") return json({status:"error",code:"wrapped_unavailable"},503);
+    const {data,error} = await service.from("xora_wrapped_settings").select("*").eq("singleton",true).single();
+    const rates = ["XORA_WRAPPED_AI_INPUT_MICROS_PER_MILLION","XORA_WRAPPED_AI_OUTPUT_MICROS_PER_MILLION"].map(name=>Number(Deno.env.get(name)));
+    if (error || !data?.live_enabled || ![data.post_read_cost,data.user_read_cost,data.ai_call_ceiling,...rates].every(rate=>Number.isSafeInteger(rate)&&rate>0)) return json({status:"error",code:"wrapped_unavailable"},503);
+    wrappedConfig = data;
+  }
   let claimed=false;
   try {
     const started=await service.rpc("xora_begin_real",{p_user_id:user.id,p_reference:reference,p_mode:mode,p_locale:locale,p_handles:handles});
@@ -746,7 +682,7 @@ async function main(req: Request) {
     claimed=true;
     const attribution=await service.rpc("xora_claim_referral",{p_user_id:user.id,p_code:typeof body.referral_code==="string"?body.referral_code.toLowerCase():""});
     if(attribution.error) throw new Error("referral_error");
-    const result=mode==="match"?await analyzeMatch(service,handles[0],handles[1],locale):await analyzeOne(service,handles[0],mode,locale);
+    const result=mode==="wrapped"?await analyzeWrapped(service,handles[0],locale,wrappedConfig):mode==="match"?await analyzeMatch(service,handles[0],handles[1],locale):await analyzeOne(service,handles[0],mode,locale);
     Object.assign(result.meta,{credits_spent:COST[mode],referral_code:attribution.data?.referral_code||null,referral_expires_at:attribution.data?.expires_at||null,request_id:requestId});
     const saved=await service.rpc("xora_complete_real",{p_user_id:user.id,p_reference:reference,p_result:result});
     if(saved.error) throw new Error("analysis_save_error");
@@ -768,7 +704,7 @@ async function main(req: Request) {
       }
       if(!settled) {console.error("refund_pending",{user_id:user.id,request_id:requestId});code="refund_pending";}
     }
-    const known=["user_not_found","protected_account","rate_limited","bad_request","insufficient_posts","insufficient_credits","request_conflict","refund_pending"];
+    const known=["wrapped_budget_exceeded","user_not_found","protected_account","rate_limited","bad_request","insufficient_posts","insufficient_credits","request_conflict","refund_pending"];
     const publicCode=known.find(k=>code.includes(k))||"analysis_failed";
     const status=publicCode==="insufficient_credits"?402:publicCode==="user_not_found"?404:publicCode==="protected_account"?403:publicCode==="rate_limited"?429:publicCode==="bad_request"?400:publicCode==="request_conflict"?409:publicCode==="insufficient_posts"?422:500;
     return json({status:"error",code:publicCode},status);

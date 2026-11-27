@@ -1,116 +1,47 @@
 const START = Date.UTC(2026, 0, 1);
 const END = Date.UTC(2027, 0, 1);
-const MIN_PAGE = 10;
+type SamplePost = {id:string;text:string;created_at:string|null;type:string};
+type WrappedPost = {id:string;text:string;created_at:string;type:"original"|"reply"|"quote";metrics:{likes:number;replies:number;reposts:number;quotes?:number}};
 
-export function wrappedWindows(now: number, accountCreated?: string) {
-  const end = Math.min(END, Math.floor((now - 30000) / 1000) * 1000);
-  const earliest = Math.max(START, Math.ceil((Date.parse(accountCreated || "") || START) / 1000) * 1000);
-  const windows: Array<{month: number; start: number; end: number; quota: number; token?: string}> = [];
-  for (let month = 0; month < 12; month++) {
-    const boundaries = [Date.UTC(2026, month, 1), Date.UTC(2026, month, 16), Date.UTC(2026, month + 1, 1)];
-    for (let half = 0; half < 2; half++) {
-      const start = Math.max(earliest, boundaries[half]);
-      const stop = Math.min(end, boundaries[half + 1]);
-      if (start < stop) windows.push({ month, start, end: stop, quota: 12 });
+// Samples at most one bounded timeline page per underrepresented quarter.
+// Reserve the requested page sizes, including any rejected dated request.
+export async function wrappedSample<T extends SamplePost>(
+  cached:T[], now:number, cap:number, timeline:(limit:number,window?:{start:number;end:number})=>Promise<T[]|null>
+) {
+  const end=Math.min(END,Math.floor((now-30000)/1000)*1000);
+  const posts=new Map<string,T>();
+  let remaining=cap;
+  const add=(rows:T[],start=START,stop=end)=>{
+    for (const post of rows) {
+      const time=Date.parse(post.created_at || "");
+      if (/^\d+$/.test(post.id) && time>=start && time<stop && post.type!=="repost" && post.text.trim()) posts.set(post.id,post);
     }
-  }
-  return {end, windows};
-}
-
-type WrappedPost = {
-  id: string;
-  text: string;
-  created_at: string;
-  lang: string | null;
-  type: "original" | "reply" | "quote";
-  metrics: { likes: number; replies: number; reposts: number; quotes: number };
-};
-type Reserve = (operation: "user" | "posts" | "analysis", units: number) =>
-  Promise<{ settle: (units: number) => Promise<void> }>;
-
-function wrappedPost(row: any): WrappedPost {
-  const references = row.referenced_posts ?? row.referenced_tweets;
-  const refs = Array.isArray(references) ? references : [];
-  const count = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0 ? Number(v) : 0;
-  return {
-    id: row.id, text: typeof row.text === "string" ? row.text : "", created_at: row.created_at,
-    lang: typeof row.lang === "string" ? row.lang : null,
-    type: refs.some((r: any) => r.type === "quoted") ? "quote" : refs.some((r: any) => r.type === "replied_to") ? "reply" : "original",
-    metrics: {likes: count(row.public_metrics?.like_count), replies: count(row.public_metrics?.reply_count),
-      reposts: count(row.public_metrics?.repost_count ?? row.public_metrics?.retweet_count), quotes: count(row.public_metrics?.quote_count)}
   };
-}
-
-export async function collectWrapped({
-  handle, bearer, now, maxPosts, reserve, bindProfile, transport = fetch
-}: {
-  handle: string; bearer: string; now: number; maxPosts: number; reserve: Reserve;
-  bindProfile: (id: string) => Promise<void>; transport?: typeof fetch;
-}) {
-  const headers = {Authorization: "Bearer " + bearer};
-  const deadline = Date.now() + 70000;
-  async function read(path: string) {
-    const response = await transport("https://api.x.com/2/" + path, {headers, signal: AbortSignal.timeout(12000)});
-    if (response.status === 429) throw new Error("wrapped_rate_limited");
-    if (!response.ok) throw new Error("wrapped_x_error");
-    const parsed = await response.json();
-    if (parsed.errors?.length && parsed.data === undefined) throw new Error("wrapped_x_error");
-    return parsed;
+  const sampleEnd=(quarter:number)=>Math.min(end,Date.UTC(2026,(quarter+1)*3,1));
+  add(cached);
+  const windows=[];
+  for (let quarter=0;quarter<4;quarter++) {
+    const start=Date.UTC(2026,quarter*3,1), stop=sampleEnd(quarter);
+    if (start>=stop) break;
+    const inQuarter=[...posts.values()].filter(post=>Date.parse(post.created_at || "")>=start&&Date.parse(post.created_at || "")<stop);
+    const days=new Set(inQuarter.map(post=>post.created_at?.slice(0,10)));
+    if (inQuarter.length>=6 && days.size>=2) continue;
+    windows.push({start,end:stop});
   }
-  await reserve("user", 1);
-  const {data: profile} = await read("users/by/username/" + encodeURIComponent(handle) + "?user.fields=created_at,protected");
-  if (!/^\d+$/.test(profile?.id ?? "") || profile?.protected !== false) throw new Error("wrapped_profile_unavailable");
-  await bindProfile(profile.id);
-  const {end, windows} = wrappedWindows(now, profile.created_at);
-  const posts = new Map<string, WrappedPost>();
-  let count = 0;
-  async function page(window: typeof windows[number], quota: number) {
-    if (Date.now() > deadline) throw new Error("wrapped_collection_timeout");
-    const charge = await reserve("posts", quota);
-    const params = new URLSearchParams({
-      query: "from:" + handle + " -is:retweet",
-      start_time: new Date(window.start).toISOString(),
-      end_time: new Date(window.end).toISOString(),
-      max_results: String(quota),
-      "tweet.fields": "author_id,created_at,lang,public_metrics,referenced_tweets,withheld"
-    });
-    if (window.token) params.set("next_token", window.token);
-    const envelope = await read("tweets/search/all?" + params);
-    const rows = envelope.data ?? [];
-    if (!Array.isArray(rows) || rows.length > quota || envelope.errors?.length ||
-        !Number.isInteger(envelope.meta?.result_count) || envelope.meta.result_count !== rows.length) {
-      throw new Error("wrapped_x_error");
+  for (const [index,window] of windows.entries()) {
+    if (remaining<5) break;
+    const limit=Math.min(40,remaining,Math.max(5,Math.floor((remaining-5)/(windows.length-index))));
+    remaining-=limit;
+    const rows=await timeline(limit,window);
+    if (rows===null) break;
+    if (rows.some(post=>Date.parse(post.created_at || "")<window.start || Date.parse(post.created_at || "")>=window.end)) {
+      add(rows);
+      break;
     }
-    await charge.settle(rows.length);
-    count += rows.length;
-    const previousToken = window.token;
-    window.token = envelope.meta?.next_token;
-    if (window.token === previousToken) window.token = undefined;
-    for (const row of rows) {
-      const time = Date.parse(row.created_at);
-      const refs = row.referenced_posts ?? row.referenced_tweets ?? [];
-      if (row.author_id === profile.id && !row.withheld && /^\d+$/.test(row.id) && time >= window.start && time < window.end &&
-          Array.isArray(refs) && !refs.some((r: any) => r.type === "retweeted")) {
-        posts.set(row.id, wrappedPost(row));
-      }
-    }
+    add(rows,window.start,window.end);
   }
-  // Give each half-month a first-round quota before redistributing any unused budget.
-  for (const window of windows) {
-    const quota = Math.min(window.quota, maxPosts - count);
-    if (quota < MIN_PAGE) break;
-    await page(window, quota);
-  }
-  while (maxPosts - count >= MIN_PAGE && windows.some(w => w.token)) {
-    for (const window of windows.filter(w => w.token)) {
-      const quota = Math.min(24, maxPosts - count);
-      if (quota < MIN_PAGE) break;
-      const before = count;
-      await page(window, quota);
-      if (count === before) window.token = undefined;
-    }
-  }
-  return {profile, end, posts: [...posts.values()].sort((a,b) => a.created_at.localeCompare(b.created_at))};
+  if (end>START && remaining>=5 && posts.size<6) add((await timeline(Math.min(40,remaining))) || []);
+  return [...posts.values()].sort((a,b)=>Date.parse(a.created_at || "")-Date.parse(b.created_at || ""));
 }
 
 export function wrappedStats(posts: WrappedPost[], assignments: number[] = [], topicLabels: string[] = []) {

@@ -110,6 +110,7 @@
     var tierClass = tier === "REAL" ? " tier-real" : " tier-fun";
     if (type === "mirror") return '<span class="history-type">🪞 Mirror</span><span class="history-tier' + tierClass + '">' + tier + '</span>';
     if (type === "stalk")  return '<span class="history-type h-stalk">👀 Stalk</span><span class="history-tier' + tierClass + '">' + tier + '</span>';
+    if (type === "wrapped") return '<span class="history-type">Wrapped</span><span class="history-tier' + tierClass + '">' + tier + '</span>';
     return '<span class="history-type h-match">💞 Match</span><span class="history-tier' + tierClass + '">' + tier + '</span>';
   }
 
@@ -147,6 +148,10 @@
   }
 
   function showCardModal(item) {
+    if (item.type === "wrapped" && item.remoteId) {
+      location.href = "wrapped.html?analysis=" + encodeURIComponent(item.remoteId);
+      return;
+    }
     var existing = document.getElementById("cardModal");
     if (existing) existing.remove();
 
