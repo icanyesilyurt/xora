@@ -33,7 +33,7 @@ function wrappedPost(row: any): WrappedPost {
   const refs = Array.isArray(references) ? references : [];
   const count = (v: unknown) => Number.isSafeInteger(v) && Number(v) >= 0 ? Number(v) : 0;
   return {
-    id: row.id, text: String(row.text ?? "").slice(0, 500), created_at: row.created_at,
+    id: row.id, text: typeof row.text === "string" ? row.text : "", created_at: row.created_at,
     lang: typeof row.lang === "string" ? row.lang : null,
     type: refs.some((r: any) => r.type === "quoted") ? "quote" : refs.some((r: any) => r.type === "replied_to") ? "reply" : "original",
     metrics: {likes: count(row.public_metrics?.like_count), replies: count(row.public_metrics?.reply_count),
@@ -139,4 +139,51 @@ export function wrappedStats(posts: WrappedPost[], assignments: number[] = [], t
     return {count:quarter.count,avgLength:quarter.count ? Math.round(quarter.characters/quarter.count) : 0,
       formats:quarter.formats,topic:first ? topicLabels[first[0]] : null};
   }), bestPost: top && {id: top.id, date: top.created_at, metrics: top.metrics}};
+}
+
+export const WRAPPED_FAMILIES = ["pulse","holo","cinema","pop","editorial","prestige"] as const;
+export const WRAPPED_PICKS = ["funniest","creative","thoughtful","memorable","signature"] as const;
+export const WRAPPED_MIN_QUARTER = 4;
+export const WRAPPED_QUOTE_LIMIT = 240;
+
+// The model can only nominate indexes. The server owns dates, IDs and verbatim quote text.
+export function wrappedEditorial(
+  posts: WrappedPost[], assignments: number[], labels: string[], raw: any,
+  clean: (value: unknown, max: number) => string
+) {
+  const quarterOf = (post: WrappedPost) => Math.floor(new Date(post.created_at).getUTCMonth()/3);
+  const exact = (ref: unknown) => {
+    if (!Number.isInteger(ref) || Number(ref) < 0 || Number(ref) >= posts.length) return null;
+    const post = posts[Number(ref)];
+    if (!post.text.trim() || Array.from(post.text).length > WRAPPED_QUOTE_LIMIT) return null;
+    return {id:post.id,date:post.created_at,text:post.text};
+  };
+  const safe = (value: unknown,max: number) => {
+    try { return clean(value,max); } catch { return ""; }
+  };
+  const periods = Array.from({length:4},(_,quarter) => {
+    const refs = posts.flatMap((post,index) => quarterOf(post) === quarter ? [index] : []);
+    const days = new Set(refs.map(index => posts[index].created_at.slice(0,10)));
+    if (refs.length < WRAPPED_MIN_QUARTER || days.size < 2) return null;
+    const counts = new Map<number,number>();
+    for (const ref of refs) {
+      const topic = assignments[ref];
+      if (labels[topic]) counts.set(topic,(counts.get(topic) ?? 0)+1);
+    }
+    const topics = [...counts].sort((a,b)=>b[1]-a[1] || a[0]-b[0]).slice(0,3)
+      .map(([index,count])=>({label:labels[index],count}));
+    const draft = Array.isArray(raw?.quarters) ? raw.quarters[quarter] : null;
+    const post = refs.includes(draft?.post_ref) ? exact(draft.post_ref) : null;
+    return {topics,title:safe(draft?.title,70),style:safe(draft?.style,135),review:safe(draft?.review,220),post};
+  });
+  const used = new Set<string>();
+  const picks = WRAPPED_PICKS.flatMap(category => {
+    const post = exact(raw?.picks?.[category]);
+    if (!post || used.has(post.id)) return [];
+    used.add(post.id);
+    return [{category,...post}];
+  });
+  const family = WRAPPED_FAMILIES.find(key => key === raw?.design_family) ?? "editorial";
+  const change = periods.filter(Boolean).length >= 2 ? safe(raw?.period_notes,400) : "";
+  return {family,periods,picks,change};
 }

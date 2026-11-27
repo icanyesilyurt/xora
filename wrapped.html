@@ -13,6 +13,7 @@
   <a class="wr-brand" href="index.html" aria-label="XORA"><span class="wr-mark">X</span> XORA</a>
   <nav class="wr-nav" aria-label="Wrapped">
     <a href="#collection" data-wr="collection">Koleksiyon</a>
+    <a href="#compare" data-wr="compare">Karşılaştır</a>
     <a href="wrapped-agency.html" data-wr="agencies">Ajanslar</a>
     <button type="button" class="wr-switch lang-btn" id="langBtn">EN</button>
   </nav>
@@ -23,7 +24,7 @@
       <div class="wr-hero-copy">
         <p class="wr-kicker"><span></span> XORA / 2026</p>
         <h1>2026<span>WRAPPED</span></h1>
-        <p class="wr-lede" data-wr="intro">X’teki yılın. Sekiz özgün kart, bir film ve sana özel bir koleksiyon.</p>
+        <p class="wr-lede" data-wr="intro">X’teki yılın. On iki özgün kart, bir film ve sana özel bir koleksiyon.</p>
         <div class="wr-actions">
           <a class="wr-primary" href="#purchase" data-wr="buy">Koleksiyonunu al <b>· $10</b></a>
           <button class="wr-quiet" id="wrapped-demo" type="button" data-wr="demo">Örneği izle</button>
@@ -34,24 +35,30 @@
         <canvas class="wr-fan wr-fan-left" data-sample="1" role="img" aria-label="Yılın konuları örnek kartı"></canvas>
         <canvas class="wr-fan wr-fan-right" data-sample="4" role="img" aria-label="Dört dönem örnek kartı"></canvas>
         <canvas class="wr-fan wr-fan-front" data-sample="0" role="img" aria-label="XORA Kimliği örnek kartı"></canvas>
-        <p class="wr-art-caption"><span></span><span data-wr="sample">Örnek koleksiyon</span> / @gecefrekansi</p>
+        <p class="wr-art-caption"><span></span><span data-wr="sample">Örnek koleksiyon</span> / @lumen_atolye</p>
       </div>
     </div>
-    <div class="wr-shell wr-hero-foot"><span>8 <small data-wr="storyCards">HİKÂYE KARTI</small></span><span>16 <small>PNG</small></span><span>1 <small data-wr="personalFilm">KİŞİSEL FİLM</small></span><a href="#collection" data-wr="explore">Koleksiyonu keşfet ↓</a></div>
+    <div class="wr-shell wr-hero-foot"><span>12 <small data-wr="storyCards">HİKÂYE KARTI</small></span><span>24 <small>PNG</small></span><span>1 <small data-wr="personalFilm">KİŞİSEL FİLM</small></span><a href="#compare" data-wr="explore">Koleksiyonu keşfet ↓</a></div>
   </section>
 
+  <section class="wr-shell wr-section wr-compare" id="compare">
+    <div class="wr-section-head"><p class="wr-kicker"><span></span> <span data-wr="compareVersion">12 AŞAMA / YEREL TASARIM ÖNİZLEMESİ</span></p><h2 data-wr="compareTitle">Üç profil, üç görsel kimlik.</h2><p data-wr="compareNote">Sentetik örnekler. Aynı aşamayı üç profilde yan yana incele.</p></div>
+    <label class="wr-compare-select"><span data-wr="chapter">Aşama</span> <select id="wrapped-compare-chapter"></select></label>
+    <div class="wr-compare-grid" id="wrapped-compare-grid"></div>
+    <p id="wrapped-compare-status" role="status"></p>
+  </section>
   <section class="wr-shell wr-section" id="collection">
-    <div class="wr-section-head"><p class="wr-kicker"><span></span> <span data-wr="sample">Örnek koleksiyon</span></p><h2 data-wr="chapters">Sekiz kart. Bir yıl.</h2></div>
-    <div class="wr-gallery" id="wrapped-gallery" aria-label="Sekiz örnek Wrapped kartı"></div>
+    <div class="wr-section-head"><p class="wr-kicker"><span></span> <span data-wr="sample">Örnek koleksiyon</span></p><h2 data-wr="chapters">On iki kart. Bir yıl.</h2></div>
+    <div class="wr-gallery" id="wrapped-gallery" aria-label="On iki örnek Wrapped kartı"></div>
   </section>
 
-  <section class="wr-shell wr-section wr-film">
+  <section class="wr-shell wr-section wr-film" id="sample-film">
     <div class="wr-film-media"><canvas id="wrapped-film-canvas" role="img" aria-label="Wrapped filminin önizlemesi"></canvas><button type="button" id="wrapped-film-play" class="wr-play" aria-label="Örnek filmi oynat">▶</button></div>
     <div class="wr-film-copy">
-      <p class="wr-kicker"><span></span> 00:20 · 9:16</p><h2 data-wr="filmTitle">Yılın kısa filmi.</h2>
+      <p class="wr-kicker"><span></span> 00:41 · 9:16</p><h2 data-wr="filmTitle">Yılın kısa filmi.</h2>
       <p data-wr="filmText">Koleksiyonunun hareketli özeti. Dikey formatta, paylaşmaya hazır.</p>
       <ul class="wr-inventory">
-        <li><strong>16 PNG</strong><span data-wr="exports">Her kartın dikey ve kare sürümü</span></li>
+        <li><strong>24 PNG</strong><span data-wr="exports">Her kartın dikey ve kare sürümü</span></li>
         <li><strong>1 MP4</strong><span data-wr="videoExport">Kişiselleştirilmiş dikey video</span></li>
         <li><strong>1 BANNER</strong><span>1500 × 500</span></li>
         <li><strong>1 <span data-wr="report">RAPOR</span></strong><span data-wr="reportText">Ayrıntılı analiz ve örneklem bilgisi</span></li>
@@ -93,6 +100,7 @@
   </div>
   <div class="wr-story-bottom">
     <p class="wr-story-caption"><output id="wrapped-position"></output> <a id="wrapped-post-link" hidden target="_blank" rel="noopener noreferrer" data-wr="openX">X’te aç</a></p>
+    <div class="wr-source-links" id="wrapped-source-links" hidden></div>
     <div class="wr-story-actions">
       <button class="wr-quiet" id="wrapped-portrait" type="button" data-wr="png">Kartı indir</button>
       <button class="wr-quiet" id="wrapped-square" type="button" data-wr="square">Kare PNG</button>
@@ -101,7 +109,7 @@
     <div class="wr-story-actions wr-final-tools" id="wrapped-final" hidden>
       <button class="wr-primary" id="wrapped-zip" type="button" data-wr="downloadAll">Koleksiyonu indir</button>
       <button class="wr-quiet" id="wrapped-banner" type="button">Banner</button>
-      <button class="wr-quiet" id="wrapped-video" type="button" hidden>MP4</button>
+      <button class="wr-quiet" id="wrapped-video" type="button" data-wr="silent" hidden>Sessiz MP4</button>
       <button class="wr-quiet" id="wrapped-report" type="button" data-wr="report">Rapor</button>
     </div>
     <p id="wrapped-export-status" role="status"></p>

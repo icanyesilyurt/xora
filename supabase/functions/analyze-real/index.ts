@@ -1,7 +1,7 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.116.0";
 import { analysisSchema, analysisSystemPrompt, analysisUserInput, normalizeAnalysis, ANALYSIS_VERSION, POST_LIMIT } from "./real-analysis.ts";
 import { traitLabel } from "./labels.ts";
-import { collectWrapped, wrappedStats } from "./wrapped.ts";
+import { collectWrapped, wrappedStats, wrappedEditorial, WRAPPED_FAMILIES, WRAPPED_PICKS, WRAPPED_QUOTE_LIMIT } from "./wrapped.ts";
 
 type Mode = "mirror" | "stalk" | "match";
 // The DB contract already accepts every planned locale. The edge function serves a locale only
@@ -610,17 +610,24 @@ async function wrappedRequest(req: Request, body: any) {
     const signals = computeSignals(posts);
     const base = analysisSchema();
     const extras = ["nickname","tagline","character","work","character_reason","cartoon","cartoon_reason","slogan","style","period_notes"] as const;
-    const schema = {...base, required:[...base.required,...extras,"topic_labels","topic_assignments"],
+    const object = (properties:Record<string,unknown>) => ({type:"object",required:Object.keys(properties),additionalProperties:false,properties});
+    const postRef = {type:"integer",minimum:-1,maximum:297};
+    const string = {type:"string"};
+    const schema = {...base, required:[...base.required,...extras,"topic_labels","topic_assignments","design_family","quarters","picks"],
       properties:{...base.properties,...Object.fromEntries(extras.map(key => [key,{type:"string"}])),
         topic_labels:{type:"array",maxItems:5,items:{type:"string"}},
-        topic_assignments:{type:"array",maxItems:298,items:{type:"integer",minimum:-1,maximum:4}}}};
-    const userInput = JSON.stringify({...input, annual_topics:posts.map(p => ({
-      month:p.created_at.slice(0,7), text:p.text.slice(0,160)
+        topic_assignments:{type:"array",maxItems:298,items:{type:"integer",minimum:-1,maximum:4}},
+        design_family:{type:"string",enum:[...WRAPPED_FAMILIES]},
+        quarters:{type:"array",minItems:4,maxItems:4,items:object({title:string,style:string,review:string,post_ref:postRef})},
+        picks:object(Object.fromEntries(WRAPPED_PICKS.map(category=>[category,postRef])))}};
+    const userInput = JSON.stringify({...input, annual_topics:posts.map((p,index) => ({
+      index,date:p.created_at.slice(0,10),type:p.type,quote_eligible:Array.from(p.text).length <= WRAPPED_QUOTE_LIMIT,
+      text:Array.from(p.text).slice(0,WRAPPED_QUOTE_LIMIT).join("")
     }))});
     if (new TextEncoder().encode(userInput).length > 180000) throw new Error("wrapped_input_too_large");
     const system = analysisSystemPrompt(REAL_LOCALES[locale].language).replace("recent posts","posts sampled across 2026")
         .replace("no jokes, no nicknames, no poetic or flattering copy","use restrained copy and keep every inference evidence-based")
-        + "\nNever infer sensitive personal traits, including politics, religion, ethnicity, health or nationality. Character matches are fictional and for entertainment. Use period_notes only for grounded topic changes. Supply a two-word nickname, one-sentence tagline, style and slogan. Label at most five non-sensitive topics in the requested language. topic_assignments must contain exactly one label index per annual_topics entry, in its original order, using -1 when unclassified. Do not invent numeric claims.";
+        + "\nNever infer sensitive personal traits, including politics, religion, ethnicity, health or nationality. Character matches are fictional and for entertainment, pick a film or television character and a separate cartoon character. Supply a two-word nickname, one-sentence tagline, style and slogan. Label up to five non-sensitive topics and supply one integer per annual_topics entry in order, using -1 when unclassified. Design family from writing only: pulse=energetic, holo=analytical or technical, cinema=storytelling, pop=playful or irreverent, editorial=concise or reflective, prestige=formal and polished. Return four quarters ordered Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec. With fewer than four entries or fewer than two dates in a quarter, use empty strings and -1. Otherwise write a creative title (70 chars), posting style (135), evidence-based review (220) and optionally nominate a quote_eligible index from that quarter. period_notes compares only supported quarters. For picks, use distinct quote_eligible annual indexes for funny, creative, thoughtful, memorable and signature posts. Use -1 when no good match. Never rewrite, quote, or manufacture source posts in your copy. Do not invent metrics.";
     const maxOutput = 5000;
     const inputUpper = new TextEncoder().encode(userInput + system + JSON.stringify(schema)).length + 4096;
     const upperCost = Math.ceil((inputUpper*inputRate + maxOutput*outputRate)/1000000);
@@ -642,14 +649,15 @@ async function wrappedRequest(req: Request, body: any) {
       if (i >= 0) topics[i].count++;
     }
     const stats = wrappedStats(posts,raw.topic_assignments,topics.map((t:{label:string})=>t.label));
+    const editorial = wrappedEditorial(posts,raw.topic_assignments,topics.map((t:{label:string})=>t.label),raw,validCopy);
     const mirror = buildRealResult(handle,"mirror",signals,locale,serious,{
       text:name,tagline,icon:"✦",source:"ai",attempts:1
     });
     const result = {
       handle, locale, nickname:mirror.nickname, tagline:mirror.tagline, icon:mirror.profile_emoji,
-      scores:mirror.top_behaviors, rarity:mirror.rarity, comment:mirror.comment.mirror, stats,
+      scores:mirror.top_behaviors, rarity:mirror.rarity, comment:mirror.comment.mirror, stats, editorial,
       topics:topics.filter((t:{label:string;count:number}) => t.label && t.count).sort((a:any,b:any) => b.count-a.count),
-      words:signals.top_words, copy:Object.fromEntries(extras.map(field => [field,validCopy(raw[field],field === "period_notes" ? 400 : 220)])),
+      words:signals.top_words, copy:Object.fromEntries(extras.map(field => [field,field === "period_notes" ? editorial.change : validCopy(raw[field],220)])),
       scope:{start:"2026-01-01T00:00:00.000Z",end:new Date(end).toISOString(),timezone:"UTC",sample:posts.length}
     };
     const saved = await service.from("xora_wrapped_jobs").update({state:"done",result})

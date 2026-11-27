@@ -11,7 +11,7 @@
 .wr-nav a,.wr-footer a:not(.wr-brand){text-decoration:none;color:var(--muted)}
 .wr-nav a:hover,.wr-footer a:hover{color:var(--paper)}
 .wr-switch,.wr-icon-button{display:grid;place-items:center;background:transparent;color:inherit;border:1px solid var(--line);border-radius:50%;cursor:pointer;width:38px;height:38px}
-.wr-hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 80% 44%,#301f10 0,transparent 49%),#0b0a09}
+.wr-hero{position:relative;isolation:isolate;overflow:hidden;background:radial-gradient(ellipse at 80% 44%,#193153 0,transparent 54%),#0c1020}
 .wr-hero-grid{min-height:max(610px,calc(100svh - 136px));display:grid;grid-template-columns:1.13fr 1fr;align-items:center;gap:12px}
 .wr-hero-copy{position:relative;z-index:1}
 .wr-kicker{display:flex;align-items:center;gap:9px;margin:0 0 22px;font:700 .78rem/1.2 "Consolas",monospace;letter-spacing:.17em;text-transform:uppercase;color:var(--gold)}
@@ -26,7 +26,7 @@
 .wr-quiet:hover{background:#ffffff19}
 .wr-primary:disabled,.wr-quiet:disabled,.wr-icon-button:disabled{opacity:.5;cursor:default}
 .wr-hero-art{height:clamp(380px,47vw,650px);position:relative;display:grid;place-items:center;isolation:isolate}
-.wr-orbit{position:absolute;width:138%;height:118%;z-index:-2;inset:50% auto auto 50%;transform:translate(-50%,-50%);background:radial-gradient(ellipse,#6b4c234d,transparent 60%),url("wrapped-eclipse.png") center/contain no-repeat;mask-image:radial-gradient(ellipse,#000 39%,transparent 72%);mix-blend-mode:screen;opacity:.62;pointer-events:none}
+.wr-orbit{position:absolute;width:138%;height:118%;z-index:-2;inset:50% auto auto 50%;transform:translate(-50%,-50%) rotate(-15deg);background:repeating-radial-gradient(ellipse at center,#80fff01a 0 1px,transparent 2px 29px),radial-gradient(ellipse,#af8fff53,transparent 60%);mask-image:radial-gradient(ellipse,#000 42%,transparent 72%);pointer-events:none}
 .wr-fan{position:absolute;display:block;width:44%;max-width:265px;aspect-ratio:9/16;border-radius:11px;box-shadow:0 18px 55px #000b;border:1px solid #ffffff3d;transform:translate(var(--offset),var(--rise)) rotate(var(--angle));animation:wr-fan-in 1s both,wr-float 8s ease-in-out 1s infinite alternate}
 .wr-fan-left{--offset:-49%;--rise:4%;--angle:-18deg;animation-delay:.10s,1.10s}
 .wr-fan-right{--offset:50%;--rise:4%;--angle:15deg;animation-delay:.22s,1.22s}
@@ -74,7 +74,7 @@
 body:has(.wr-story[open]){overflow:hidden}
 .wr-story-head{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .wr-story-head p{font-size:.75rem;color:var(--muted);margin:2px 0}
-.wr-progress{display:grid;grid-template-columns:repeat(8,1fr);gap:5px}
+.wr-progress{display:grid;grid-template-columns:repeat(12,1fr);gap:5px}
 .wr-progress button{position:relative;background:transparent;border:0;height:17px;padding:0;cursor:pointer}
 .wr-progress button::after{content:"";height:3px;width:100%;border-radius:9px;background:#ffffff35;position:absolute;left:0;top:7px}
 .wr-progress button[aria-current]::after{background:var(--gold);box-shadow:0 0 12px #ffdf8255}
@@ -94,6 +94,19 @@ body:has(.wr-story[open]){overflow:hidden}
 .wr-share{position:absolute;z-index:1;bottom:calc(100% + 8px);left:50%;transform:translateX(-50%);width:min(410px,90vw);background:#151310;padding:12px;border:1px solid var(--line);border-radius:8px;box-shadow:0 18px 45px #000a;font-size:.83rem;text-align:start}
 .wr-share label{display:block;margin-bottom:8px}
 .wr-story-bottom{position:relative}
+.wr-source-links{display:flex;flex-wrap:wrap;justify-content:center;gap:7px 13px;font-size:.76rem;margin-bottom:8px}
+.wr-compare-select{display:flex;align-items:center;gap:14px;margin:0 0 22px;color:var(--muted)}
+.wr-compare-select select{min-width:11rem;max-width:100%;background:#161928;color:var(--paper);padding:9px;border:1px solid var(--line);border-radius:6px;font:inherit}
+.wr-compare-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,2vw,24px)}
+.wr-compare-profile{min-width:0;background:#14141a;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.wr-compare .wr-section-head h2{max-width:none;font-size:clamp(2.2rem,5vw,5rem)}
+.wr-compare-profile canvas{width:100%;height:auto;max-height:55vh;object-fit:contain;display:block;background:#101016}
+.wr-compare-meta{padding:12px}
+.wr-compare-meta h3{font-size:clamp(.88rem,2.1vw,1.6rem);overflow-wrap:anywhere;line-height:1.1;margin:0 0 8px;color:var(--paper)}
+.wr-compare-meta p{font-size:.82rem;color:var(--muted);margin:.35rem 0}
+.wr-compare-meta .wr-actions{flex-wrap:wrap;gap:5px;margin-top:10px}
+.wr-compare-meta button{min-height:32px;padding:6px 8px;font-size:.74rem}
+@media(max-width:600px){.wr-nav a[href="#collection"]{display:none}.wr-compare-meta{padding:6px}.wr-compare-meta p{font-size:.64rem}.wr-compare-meta button{font-size:.62rem}.wr-compare-select{gap:6px}}
 .wr-sr{position:absolute!important;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}
 @media(max-width:850px){.wr-shell{width:calc(100% - 48px)}.wr-header{padding-inline:24px}.wr-hero-grid{min-height:570px}.wr-hero h1{font-size:clamp(4.8rem,14vw,8rem)}.wr-gallery{grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.wr-hero-art{height:400px}}
 @media(max-width:600px){.wr-shell{width:calc(100% - 32px)}.wr-header{height:60px;padding-inline:16px}.wr-nav{gap:12px;font-size:.82rem}.wr-brand{font-size:.83rem}.wr-mark{width:25px;height:25px}.wr-switch{width:32px;height:32px}.wr-hero-grid,.wr-film,.wr-purchase,.wr-agency-hero{grid-template-columns:1fr;gap:20px}.wr-hero-copy{padding-top:42px}.wr-hero h1{font-size:clamp(4rem,21vw,7.4rem)}.wr-hero .wr-lede{margin:19px 0}.wr-hero-art{height:330px;margin-inline:12px}.wr-fan{width:43%;max-width:167px}.wr-art-caption{bottom:0}.wr-hero-foot{gap:13px;min-height:49px;justify-content:space-between}.wr-hero-foot a{display:none}.wr-gallery{grid-template-columns:repeat(2,minmax(0,1fr))}.wr-section{padding-block:57px}.wr-agency-details{grid-template-columns:1fr;gap:18px}.wr-agency-hero{padding-block:50px}.wr-agency-grid{margin-top:24px}.wr-stage{grid-template-columns:32px minmax(0,1fr) 32px;gap:4px}.wr-stage .wr-step{width:30px;height:38px;border-radius:7px}.wr-story{padding:10px}.wr-chapter canvas{max-height:67svh}.wr-film-media{min-height:0;padding:16px}.wr-film-media canvas{width:min(100%,190px)}}

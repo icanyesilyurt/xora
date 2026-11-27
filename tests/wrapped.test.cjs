@@ -114,3 +114,27 @@ test("Wrapped summarizes four UTC periods and retains uncovered quarters as empt
     {count:0,avgLength:0,formats:{original:0,reply:0,quote:0},topic:null}
   ]);
 });
+
+test("editorial selections preserve exact source text and omit unsupported quotes and quarters", () => {
+  const {wrappedEditorial} = edge();
+  const text = "İki  boşluk\nve özgün noktalama!";
+  const posts = [
+    {id:"1",created_at:"2026-01-01T00:00:00Z",text},
+    {id:"2",created_at:"2026-01-03T00:00:00Z",text:"ikincisi"},
+    {id:"3",created_at:"2026-01-03T12:00:00Z",text:"üçüncüsü"},
+    {id:"4",created_at:"2026-01-05T00:00:00Z",text:"dördüncüsü"},
+    {id:"5",created_at:"2026-04-01T00:00:00Z",text:"tek örnek"},
+    {id:"6",created_at:"2026-01-24T00:00:00Z",text:"x".repeat(241)}
+  ];
+  const output = wrappedEditorial(posts,[1,0,1,0,1,-1],["Tasarım","Kod"],{
+    design_family:"holo", quarters:[{title:"Model başlığı",style:"Teknik",review:"Model yorumu",post_ref:0},{post_ref:4}],
+    picks:{funniest:0,creative:0,thoughtful:100,memorable:5,signature:1},period_notes:"Veri yokken üretilmiş özet"
+  },(value,max)=>typeof value==="string"&&value.length<=max?value:"");
+  assert.equal(output.family,"holo");
+  assert.equal(output.periods[0].post.text,text);
+  assert.equal(output.periods[1],null);
+  assert.equal(output.change,"");
+  assert.deepEqual(Array.from(output.picks,pick=>[pick.category,pick.id,pick.text]),[
+    ["funniest","1",text],["signature","2","ikincisi"]
+  ]);
+});
