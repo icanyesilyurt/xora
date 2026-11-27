@@ -341,6 +341,7 @@
         const purchase = new URLSearchParams(location.search).get("purchase");
         if (purchase) next.set("purchase",purchase);
       }
+      if (byId("agency")) next.set("next","wrapped-agency");
       location.href = "auth.html" + (next.size ? "?" + next : "");
       return null;
     }
@@ -349,7 +350,6 @@
 
   if (byId("agency")) {
     byId("agency").hidden = !agencyQuoteEnabled;
-    byId("agency-contact").hidden = agencyQuoteEnabled;
     byId("agency").addEventListener("submit",async event => {
       event.preventDefault();
       if (!agencyQuoteEnabled) return;
