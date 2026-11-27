@@ -97,3 +97,20 @@ test("Wrapped uses verified payment to unlock one job and leaves the wallet ledg
     assert.deepEqual(await q(db,"select id from credit_transactions where user_id=$1",[A]),[]);
   } finally {await db.close();}
 });
+
+test("Wrapped summarizes four UTC periods and retains uncovered quarters as empty", () => {
+  const {wrappedStats} = edge();
+  const post = (id,created_at,type,text) => ({id,created_at,type,text,metrics:{likes:1}});
+  const rows = [
+    post("1","2026-03-31T23:59:59Z","original","abc"),
+    post("2","2026-04-01T00:00:00Z","reply","⚡ test"),
+    post("3","2026-04-01T00:10:00Z","quote","xy")
+  ];
+  const {quarters} = wrappedStats(rows,[0,1,-1],["Sinema","Teknoloji"]);
+  assert.deepEqual(JSON.parse(JSON.stringify(quarters)), [
+    {count:1,avgLength:3,formats:{original:1,reply:0,quote:0},topic:"Sinema"},
+    {count:2,avgLength:4,formats:{original:0,reply:1,quote:1},topic:"Teknoloji"},
+    {count:0,avgLength:0,formats:{original:0,reply:0,quote:0},topic:null},
+    {count:0,avgLength:0,formats:{original:0,reply:0,quote:0},topic:null}
+  ]);
+});

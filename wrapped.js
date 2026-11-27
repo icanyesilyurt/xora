@@ -2,35 +2,43 @@
   "use strict";
   const byId = id => document.getElementById("wrapped-" + id);
   const copy = (tr, en) => getLang() === "tr" ? tr : en;
-  const palette = ["#7f3975","#9b3e27","#245f78","#553887","#226345","#683960","#394c8b","#983940"];
+  const art = window.WrappedArt;
   const get = value => value?.[result.locale] || "";
-  let result, position = 0, offer = null;
-  let country = "";
-  const countryCodes = ["BR","IS","JP","NZ","PT","TR","AR","KR"];
-
+  let result, position = 0, offer = null, returnFocus;
+  const labels = {
+    collection:["Koleksiyon","Collection"],agencies:["Ajanslar","Agencies"],agencyFooter:["Ajanslar için Wrapped","Wrapped for agencies"],
+    intro:["X’teki yılın. Sekiz özgün kart, bir film ve sana özel bir koleksiyon.","Your year on X. Eight original cards, a film and a collection of your own."],
+    buy:["Koleksiyonunu al · $10","Get your collection · $10"],demo:["Örneği izle","Explore the sample"],
+    sample:["Örnek koleksiyon","Sample collection"],storyCards:["HİKÂYE KARTI","STORY CARDS"],personalFilm:["KİŞİSEL FİLM","PERSONAL FILM"],explore:["Koleksiyonu keşfet ↓","Explore the collection ↓"],
+    chapters:["Sekiz kart. Bir yıl.","Eight cards. One year."],filmTitle:["Yılın kısa filmi.","Your year on film."],filmText:["Koleksiyonunun hareketli özeti. Dikey formatta, paylaşmaya hazır.","An animated edit of your collection. Vertical and ready to share."],
+    exports:["Her kartın dikey ve kare sürümü","Every card in portrait and square"],videoExport:["Kişiselleştirilmiş dikey video","Personalized vertical video"],
+    report:["Rapor","Report"],reportText:["Ayrıntılı analiz ve örneklem bilgisi","Detailed analysis and sample notes"],
+    purchaseTitle:["Sıra senin yılında.","Now tell your year."],purchaseText:["X kullanıcı adını gir ve koleksiyonunu oluştur.","Enter your X username to create your collection."],
+    handle:["X kullanıcı adı","X username"],language:["Analiz dili","Analysis language"],submit:["Satın almaya devam et","Continue to purchase"],
+    openX:["X’te aç","Open on X"],png:["Kartı indir","Download card"],square:["Kare PNG","Square PNG"],share:["Paylaş","Share"],
+    downloadAll:["Koleksiyonu indir","Download collection"],shareNote:["Bu kartı ve X kullanıcı adımı bağlantıya sahip herkes görebilir.","Anyone with the link can view this card and my X username."],
+    shareLink:["Paylaşım bağlantısı oluştur","Create a share link"],privacy:["Gizlilik","Privacy"],
+    quote:["Teklif al","Get a quote"],agencyHeadline:["Her hesabın kendi yıl sonu hikâyesi.","A year-end story for every account."],
+    agencyIntro:["İçerik üreticileri ve markalar için yüzlerce kişiselleştirilmiş Wrapped koleksiyonunu tek siparişte planlayın.","Plan hundreds of personalized Wrapped collections for creators and brands in one order."],
+    agencyFormat:["Paylaşmaya hazır teslimat","Ready-to-share delivery"],agencyFormatText:["Her uygun hesap için 16 PNG, dikey MP4, banner ve ayrıntılı rapor. Toplu teslimatın biçimi, kapsamı ve takvimi teklifte belirtilir.","16 PNGs, a vertical MP4, a banner and a detailed report for each eligible account. The quote specifies delivery format, scope and timeline."],
+    agencyBrand:["Marka renkleri ve dil","Brand colors and language"],agencyBrandText:["Teklifte renk paletini ve hedef dilleri belirtin. Marka uyarlaması ve white-label kapsamı gerekli onaylara bağlıdır.","Specify your palette and target languages in the brief. Brand customization and white-label delivery are subject to the required approvals."],
+    agencyVolume:["Adet üzerinden teklif","Volume-based quotes"],agencyVolumeText:["50–1.000 benzersiz hesap için CSV yükleyin. Ön tahmin profil adedi ve güncel birim ücret üzerinden hesaplanır.","Upload a CSV for 50–1,000 unique accounts. The initial estimate uses your profile count and the current unit price."],
+    agencyConsent:["İzinle başlayan üretim","Production starts with consent"],agencyConsentText:["Önce hesapları ve izinleri doğrularız. Ardından üretim kapsamı, tahmini teslim süresi ve teslim biçimi belirlenir.","We verify accounts and consent first, then confirm production scope, estimated lead time and delivery format."],
+    proposal:["Koleksiyonunuz için teklif alın.","Get a quote for your collection."],csv:["CSV · handle sütunu · 50–1.000 hesap","CSV · handle column · 50–1,000 accounts"],requestQuote:["Teklif talep et","Request a quote"]
+  };
   function localize() {
-    const labels = {
-      intro:["X’teki yılın sekiz koleksiyon kartında.","Your year on X in eight collectible cards."],
-      "handle-label":["X kullanıcı adı","X username"], "lang-label":["Analiz dili","Analysis language"],
-      submit:["Wrapped’ı aç","Open Wrapped"], report:["Rapor","Report"],
-      "fun-title":["X Profilin Hangi Ülke?","What Country Is Your X Profile?"],
-      "fun-note":["Rastgele seçilir. Milliyet veya kimlik çıkarımı yapılmaz.","Randomly selected for fun. It does not infer nationality or identity."],
-      shuffle:["Yeniden karıştır","Shuffle again"], "agency-title":["Ajans teklif talebi","Agency quote request"],
-      "csv-label":["CSV · handle sütunu · 50–1.000 benzersiz hesap","CSV · handle column · 50–1,000 unique accounts"],
-      quote:["Teklif talep et","Request quote"],
-      "share-title":["Final kartını paylaş","Share the finale"],
-      "share-note":["Final kartı ve kullanıcı adım bağlantıya sahip herkes tarafından görülebilir.","Anyone with the link can view my finale card and username."],
-      "share-button":["Paylaşım bağlantısı oluştur","Create a share link"]
-    };
-    for (const [id, words] of Object.entries(labels)) byId(id).textContent = copy(...words);
-    renderCountry();
-    if (result) render();
-  }
-
-  function renderCountry() {
-    const options = countryCodes.filter(code => code !== country);
-    if (!country) country = options[Math.floor(Math.random() * options.length)];
-    byId("country").textContent = new Intl.DisplayNames([getLang()],{type:"region"}).of(country);
+    document.querySelectorAll("[data-wr]").forEach(el => {
+      const entry = labels[el.dataset.wr];
+      if (entry) el.textContent = copy(...entry);
+    });
+    for (const [id,tr,en] of [["prev","Önceki kart","Previous card"],["next","Sonraki kart","Next card"],["close","Hikâyeyi kapat","Close story"]]) {
+      byId(id)?.setAttribute("aria-label",copy(tr,en));
+    }
+    if (result) {
+      if (result.demo) result = art.sample(getLang());
+      render();
+    }
+    renderSamples();
   }
 
   function scopeLabel() {
@@ -40,102 +48,102 @@
       " · UTC · " + scope.sample + " " + copy("örneklenen gönderi","sampled posts");
   }
 
-  function cardData() {
-    const {stats,scope,rarity,copy:report} = result;
-    const score = result.scores.map(s => get(s.label) + " " + s.value);
-    const top = stats.bestPost;
-    const distribution = stats.formats;
-    const pct = n => new Intl.NumberFormat(getLang(),{style:"percent"}).format(n / scope.sample);
-    const activeHours = stats.hours.map((count,hour) => ({count,hour})).filter(x => x.count)
-      .sort((a,b) => b.count-a.count).slice(0,3).map(x => String(x.hour).padStart(2,"0") + ":00");
-    const activeDays = stats.days.map((count,day) => ({count,day})).filter(x => x.count)
-      .sort((a,b) => b.count-a.count).slice(0,3).map(x =>
-        new Intl.DateTimeFormat(getLang(),{weekday:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2026,0,4+x.day))));
-    return [
-      {label:copy("2026 XORA Kimliği","2026 XORA Identity"),title:get(result.nickname),lines:[
-        get(result.tagline),score.join("  ·  "),get(result.comment),"XORA REAL  ·  " + rarity.name]},
-      {label:copy("Yılın Konuları","Topics of the Year"),title:copy("Yılın frekansları","The year’s frequencies"),
-        lines:[...result.topics.map(t => t.label + " · " + pct(t.count)),result.words.map(x => x.word).join(" · "),report.period_notes],
-        bars:result.topics.map(t => ({label:t.label,ratio:t.count/scope.sample}))},
-      {label:copy("Kurgu Karakteri","Fictional Character"),title:report.character,lines:[report.work,report.character_reason,
-        copy("Yazım üslubuna dayalı, eğlence amaçlı benzetme.","A playful comparison based on writing style.")]},
-      {label:copy("Çizgi Film Karakteri","Cartoon Character"),title:report.cartoon,lines:[report.cartoon_reason,
-        copy("Eğlence amaçlı benzetme.","An entertainment-only comparison.")]},
-      {label:copy("Ücretsiz FUN","Free FUN"),title:byId("country").textContent,lines:[byId("fun-note").textContent]},
-      {label:copy("Yılın Gönderisi","Post of the Year"),title:new Intl.DateTimeFormat(getLang(),{timeZone:"UTC",dateStyle:"long"}).format(new Date(top.date)),
-        lines:[copy("İncelenen gönderiler arasında","Among the sampled posts"),"♥ " + top.metrics.likes + "  ↻ " + top.metrics.reposts + "  ◌ " + top.metrics.replies + "  ❞ " + top.metrics.quotes],
-        link:"https://x.com/" + result.handle + "/status/" + top.id},
-      {label:copy("Kullanım Alışkanlıkları","Posting Habits"),title:activeHours[0] + " UTC",
-        lines:[activeHours.join(" · "),activeDays.join(" · "),copy("Özgün","Original") + " " + pct(distribution.original),
-          copy("Yanıt","Reply") + " " + pct(distribution.reply),copy("Alıntı","Quote") + " " + pct(distribution.quote),report.style,report.period_notes]},
-      {label:copy("Büyük Final","The Finale"),title:get(result.nickname),lines:[result.topics[0]?.label,report.character,
-        score.slice(0,3).join("  ·  "),rarity.name,report.slogan]}
-    ];
+  function renderCanvas(index,width,height,data=result) {
+    return art.draw(document.createElement("canvas"),data,index,width,height,getLang());
   }
 
-  function render() {
-    const card = cardData()[position];
-    const panel = byId("card");
-    panel.style.setProperty("--wrapped-accent",palette[position]);
-    panel.dir = "auto";
-    const parts = [["small",card.label + " · @" + result.handle],["h2",card.title],
-      ...card.lines.filter(Boolean).map(line => ["p",line])];
-    panel.replaceChildren(...parts.map(([tag,text]) => Object.assign(document.createElement(tag),{textContent:text})));
-    for (const bar of card.bars || []) {
-      const meter = document.createElement("progress");
-      meter.max = 1; meter.value = bar.ratio;
-      meter.setAttribute("aria-label",bar.label);
-      panel.append(meter);
-    }
-    if (card.link) panel.append(Object.assign(document.createElement("a"),{
-      href:card.link,textContent:copy("X’te aç","Open on X"),target:"_blank",rel:"noopener noreferrer"
-    }));
-    byId("position").textContent = (position + 1) + " / 8";
-    byId("scope").textContent = scopeLabel();
+  function render(direction=1) {
+    const item = art.describe(result,position,getLang());
+    const canvas = byId("card");
+    art.draw(canvas,result,position,540,960,getLang());
+    canvas.style.setProperty("--slide", direction < 0 ? "-24px" : "24px");
+    canvas.classList.remove("wr-enter");
+    void canvas.offsetWidth;
+    canvas.classList.add("wr-enter");
+    canvas.setAttribute("aria-label",item.label);
+    byId("card-description").textContent = art.describeText(item);
+    byId("position").textContent = (position+1)+" / 8 · "+item.label;
+    byId("scope").textContent = (result.demo ? copy("Örnek veri · ","Sample data · ") : "") + scopeLabel();
+    byId("result").style.setProperty("--chapter-glow",art.themes[position][1]);
+    byId("final").hidden = position !== 7;
+    byId("prev").disabled = position === 0;
+    byId("next").disabled = position === 7;
+    byId("post-link").hidden = !item.link;
+    if (item.link) byId("post-link").href = item.link;
+    [...byId("progress").children].forEach((button,index) => {
+      button.setAttribute("aria-label",art.describe(result,index,getLang()).label);
+      if(index===position) button.setAttribute("aria-current","step");
+      else button.removeAttribute("aria-current");
+    });
+    byId("share-panel").hidden = true;
+    byId("share-consent").checked = false;
+    byId("share-status").replaceChildren();
   }
 
-  function renderCanvas(index,width,height) {
-    const item = cardData()[index];
-    const canvas = Object.assign(document.createElement("canvas"),{width,height});
-    const ctx = canvas.getContext("2d");
-    const gradient = ctx.createLinearGradient(0,height,width,0);
-    gradient.addColorStop(0,"#171224");
-    gradient.addColorStop(1,palette[index]);
-    ctx.fillStyle = gradient; ctx.fillRect(0,0,width,height);
-    const pad = Math.round(Math.min(width,height) * .08);
-    ctx.strokeStyle = result.rarity.name.toLowerCase() === "legendary" ? "#ffd17b" : "#ffffff80";
-    ctx.lineWidth = 3; ctx.strokeRect(pad/2,pad/2,width-pad,height-pad);
-    ctx.fillStyle = "#fff7ee";
-    const banner = width > height;
-    ctx.font = "700 " + (banner ? 26 : 35) + "px system-ui";
-    ctx.fillText("XORA WRAPPED 2026  ·  @" + result.handle,pad,pad+32,width-2*pad);
-    ctx.textAlign = "right";
-    ctx.font = "700 " + (banner ? 53 : 76) + "px system-ui";
-    ctx.fillText(result.icon || "✦",width-pad,pad+95);
-    ctx.textAlign = "left";
-    ctx.font = "800 " + (banner ? 83 : 102) + "px system-ui";
-    ctx.fillText(item.title || item.label,pad,banner ? 200 : 325,width-2*pad);
-    ctx.font = "500 " + (banner ? 28 : 36) + "px system-ui";
-    const available = banner ? item.lines.slice(-1) : item.lines;
-    let y = banner ? 265 : 435;
-    const maxY = height - pad - 58;
-    for (const line of available.filter(Boolean)) {
-      if (y >= maxY) break;
-      const text = String(line);
-      const source = text.split(/\s+/);
-      let row = "";
-      for (const word of source) {
-        const next = row ? row + " " + word : word;
-        if (row && ctx.measureText(next).width > width-2*pad) {
-          ctx.fillText(row,pad,y,width-2*pad); y += banner ? 34 : 42; row = word;
-          if (y >= maxY) break;
-        } else row = next;
+  function openStory(data,index) {
+    returnFocus = document.activeElement;
+    result = data; position = index;
+    if(!byId("result").open) byId("result").showModal();
+    render();
+    byId("close").focus();
+    art.ready.then(() => {
+      if (byId("result").open) art.draw(byId("card"),result,position,540,960,getLang());
+    });
+  }
+
+  function selectChapter(index) {
+    if(index===position || index<0 || index>7) return;
+    const direction=index-position;
+    position=index; render(direction);
+  }
+
+  function renderSamples() {
+    const data=art.sample(getLang());
+    const gallery=byId("gallery");
+    if(gallery && !gallery.children.length){
+      for(let i=0;i<8;i++){
+        const button=document.createElement("button");
+        const canvas=document.createElement("canvas");
+        canvas.dataset.sample=i;
+        button.append(canvas,document.createElement("span"));
+        button.onclick=()=>openStory(art.sample(getLang()),i);
+        gallery.append(button);
       }
-      if (y < maxY && row) { ctx.fillText(row,pad,y,width-2*pad); y += banner ? 38 : 53; }
     }
-    ctx.font = "500 " + (banner ? 22 : 27) + "px system-ui";
-    ctx.fillText(scopeLabel(),pad,height-pad,width-2*pad);
-    return canvas;
+    document.querySelectorAll("canvas[data-sample]").forEach(canvas=>{
+      const index=Number(canvas.dataset.sample);
+      art.draw(canvas,data,index,270,480,getLang());
+      const caption=canvas.nextElementSibling;
+      if(caption?.tagName==="SPAN" && canvas.parentNode.tagName==="BUTTON"){
+        caption.textContent=art.describe(data,index,getLang()).label;
+      }
+    });
+    const preview=byId("film-canvas");
+    if(preview && filmRequest===null) art.draw(preview,data,7,270,480,getLang());
+  }
+
+  let filmRequest=null;
+  function toggleFilm() {
+    const button=byId("film-play");
+    const preview=byId("film-canvas");
+    if(filmRequest!==null){
+      cancelAnimationFrame(filmRequest);
+      filmRequest=null;
+      button.textContent="▶";
+      button.setAttribute("aria-label",copy("Örnek filmi oynat","Play sample film"));
+      return;
+    }
+    const data=art.sample(getLang());
+    const frames=Array.from({length:8},(_,i)=>renderCanvas(i,270,480,data));
+    const start=performance.now();
+    button.textContent="Ⅱ";
+    button.setAttribute("aria-label",copy("Örnek filmi durdur","Stop sample film"));
+    function paint(now){
+      if(now-start>=20000){toggleFilm();return;}
+      art.frame(preview,frames,Math.max(0,now-start));
+      filmRequest=requestAnimationFrame(paint);
+    }
+    filmRequest=requestAnimationFrame(paint);
   }
 
   function textDownload(data,filename) {
@@ -189,8 +197,11 @@
 
   const png = canvas => new Promise((resolve,reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("png")),"image/png"));
   function reportText() {
-    return [scopeLabel(),...cardData().flatMap(card =>
-      [card.label,card.title,...card.lines,card.link || ""])].filter(Boolean).join("\n\n");
+    const chapters=Array.from({length:8},(_,index)=>{
+      const item=art.describe(result,index,getLang());
+      return [art.describeText(item),item.link].filter(Boolean).join("\n");
+    });
+    return [scopeLabel(),get(result.comment),...chapters].filter(Boolean).join("\n\n");
   }
   async function exportFile(button,task) {
     const status = byId("export-status");
@@ -207,11 +218,40 @@
     return getSupabaseClient();
   }
 
+  if (byId("agency")) {
+    byId("agency").addEventListener("submit",async event => {
+      event.preventDefault();
+      const file = byId("csv").files[0];
+      const status = byId("agency-status");
+      const button = byId("quote");
+      button.disabled = true;
+      try {
+        if (!file || file.size > 65536) throw new Error("csv");
+        const [header,...rows] = (await file.text()).trim().split(/\r?\n/);
+        const handles = [...new Set(rows.map(row => row.trim().replace(/^"|"$/g,"").replace(/^@/,"").toLowerCase()))];
+        if (header.replace(/^\uFEFF/,"").trim().toLowerCase() !== "handle" ||
+            handles.length < 50 || handles.length > 1000 || handles.some(h => !/^[a-z0-9_]{1,15}$/.test(h))) throw new Error("csv");
+        const client = await sessionClient();
+        if (!client) return;
+        const {data,error} = await client.rpc("xora_wrapped_request_quote",{p_handles:handles}).single();
+        if (error) throw error;
+        const estimate = new Intl.NumberFormat(getLang(),{style:"currency",currency:"USD"}).format(data.estimate_cents/100);
+        status.textContent = copy("İzin doğrulaması bekleniyor. Tahmini teklif ", "Awaiting consent verification. Estimated quote ") + estimate;
+      } catch(error) {
+        status.textContent = error.message === "csv" ? copy("CSV’de handle başlığı ve 50–1.000 geçerli, benzersiz hesap olmalı.","Use a handle header and 50–1,000 valid, unique accounts.")
+          : copy("Teklif talebi kaydedilemedi.","Could not save the quote request.");
+      } finally { button.disabled = false; }
+    });
+    new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
+    localize();
+    art.ready.then(renderSamples);
+    return;
+  }
+
   byId("form").addEventListener("submit",async event => {
     event.preventDefault();
     const button = byId("submit");
     button.disabled = true;
-    byId("result").hidden = true;
     byId("pay").hidden = true;
     offer = null;
     byId("share-consent").checked = false;
@@ -242,9 +282,8 @@
         byId("status").textContent = copy(...(messages[body?.code] || ["Wrapped şu anda kullanılamıyor.","Wrapped is currently unavailable."]));
         return;
       }
-      result = response.data.result;
-      position = 0; render();
-      byId("result").hidden = false; byId("status").textContent = "";
+      openStory(response.data.result,0);
+      byId("status").textContent = "";
     } catch {
       byId("status").textContent = copy("Wrapped açılamadı.","Wrapped could not be opened.");
     } finally { button.disabled = false; }
@@ -302,16 +341,23 @@
       status.textContent = copy("Bağlantı için paylaşım onayını işaretle.","Confirm sharing to create a link.");
       return;
     }
+    if(result.demo){
+      status.textContent = copy("Örnek kartı PNG olarak indirebilirsin.","You can download the sample card as a PNG.");
+      return;
+    }
+    const chapter = position;
+    const sharedResult = result;
     const button = event.currentTarget;
     button.disabled = true;
     try {
       const client = await sessionClient();
       if (!client) return;
-      const preview = renderSharePreview(renderCanvas(7,1080,1080),get(result.nickname),"XORA Wrapped 2026");
+      const preview = renderSharePreview(renderCanvas(chapter,1080,1080,sharedResult),art.describe(sharedResult,chapter,getLang()).label,"XORA Wrapped 2026");
       const response = await client.functions.invoke("share-card",{body:{
-        image:preview.toDataURL("image/jpeg",.78),mode:"wrapped",handle:result.handle,consent:true
+        image:preview.toDataURL("image/jpeg",.78),mode:"wrapped",handle:sharedResult.handle,consent:true
       }});
       if (response.error || !/^[A-Za-z0-9]{10}$/.test(response.data?.id ?? "")) throw new Error("share");
+      if(position !== chapter || result !== sharedResult) return;
       status.replaceChildren(Object.assign(document.createElement("a"),{
         href:publicSiteOrigin()+"/k/"+response.data.id,textContent:copy("Paylaşım sayfasını aç","Open the share page"),
         target:"_blank",rel:"noopener noreferrer"
@@ -319,32 +365,44 @@
     } catch { status.textContent = copy("Bağlantı oluşturulamadı.","Could not create a share link."); }
     finally { button.disabled = false; }
   };
-  byId("agency").addEventListener("submit",async event => {
+  for(let i=0;i<8;i++){
+    const button=document.createElement("button");
+    button.type="button";
+    button.onclick=()=>selectChapter(i);
+    byId("progress").append(button);
+  }
+  byId("prev").onclick=()=>selectChapter(position-1);
+  byId("next").onclick=()=>selectChapter(position+1);
+  byId("close").onclick=()=>byId("result").close();
+  byId("result").addEventListener("close",()=>returnFocus?.focus());
+  byId("result").addEventListener("keydown",event=>{
+    if(event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
+    if(event.target.matches("input")) return;
     event.preventDefault();
-    const file = byId("csv").files[0];
-    const status = byId("agency-status");
-    const button = byId("quote");
-    button.disabled = true;
-    try {
-      if (!file || file.size > 65536) throw new Error("csv");
-      const [header,...rows] = (await file.text()).trim().split(/\r?\n/);
-      const handles = [...new Set(rows.map(row => row.trim().replace(/^"|"$/g,"").replace(/^@/,"").toLowerCase()))];
-      if (header.replace(/^\uFEFF/,"").trim().toLowerCase() !== "handle" ||
-          handles.length < 50 || handles.length > 1000 || handles.some(h => !/^[a-z0-9_]{1,15}$/.test(h))) throw new Error("csv");
-      const client = await sessionClient();
-      if (!client) return;
-      const {data,error} = await client.rpc("xora_wrapped_request_quote",{p_handles:handles}).single();
-      if (error) throw error;
-      const estimate = new Intl.NumberFormat(getLang(),{style:"currency",currency:"USD"}).format(data.estimate_cents/100);
-      status.textContent = copy("İzin doğrulaması bekleniyor. Tahmini teklif ", "Awaiting consent verification. Estimated quote ") + estimate;
-    } catch(error) {
-      status.textContent = error.message === "csv" ? copy("CSV’de handle başlığı ve 50–1.000 geçerli, benzersiz hesap olmalı.","Use a handle header and 50–1,000 valid, unique accounts.")
-        : copy("Teklif talebi kaydedilemedi.","Could not save the quote request.");
-    } finally { button.disabled = false; }
+    const sign=document.documentElement.dir==="rtl"?-1:1;
+    selectChapter(position+(event.key==="ArrowRight"?sign:-sign));
   });
-  for (const [id,step] of [["prev",-1],["next",1]]) byId(id).onclick = () => {
-    position = (position + step + 8) % 8; render();
+  let swipeStart;
+  byId("card").addEventListener("pointerdown",event=>{if(event.pointerType==="touch") swipeStart=event.clientX;});
+  byId("card").addEventListener("pointerup",event=>{
+    if(swipeStart===undefined)return;
+    const delta=event.clientX-swipeStart; swipeStart=undefined;
+    if(Math.abs(delta)>55) selectChapter(position+(delta<0?1:-1));
+  });
+  byId("share-toggle").onclick=async()=>{
+    if(result.demo){
+      const file=new File([await png(renderCanvas(position,1080,1920))],"xora-wrapped-ornek-kart.png",{type:"image/png"});
+      try {
+        if(navigator.canShare?.({files:[file]})) return await navigator.share({files:[file]});
+      } catch(error) { if(error.name==="AbortError")return; }
+      textDownload(file,file.name);
+      return;
+    }
+    byId("share-panel").hidden=!byId("share-panel").hidden;
+    if(!byId("share-panel").hidden) byId("share-consent").focus();
   };
+  byId("demo").onclick=()=>openStory(art.sample(getLang()),0);
+  byId("film-play").onclick=toggleFilm;
   for (const [id,w,h] of [["portrait",1080,1920],["square",1080,1080],["banner",1500,500]]) {
     byId(id).onclick = () => downloadCanvas(renderCanvas(id === "banner" ? 7 : position,w,h),"xora-wrapped-" + id + ".png");
   }
@@ -368,7 +426,6 @@
     video.onclick = event => exportFile(event.currentTarget,async () => {
       const canvas = Object.assign(document.createElement("canvas"),{width:540,height:960});
       const frames = Array.from({length:8},(_,i) => renderCanvas(i,1080,1920));
-      const context = canvas.getContext("2d");
       const stream = canvas.captureStream(20);
       try {
         const recorder = new MediaRecorder(stream,{mimeType:mp4,videoBitsPerSecond:2500000});
@@ -380,7 +437,8 @@
         });
         recorder.start(1000);
         const started = performance.now();
-        const interval = setInterval(() => context.drawImage(frames[Math.min(7,Math.floor((performance.now()-started)/2500))],0,0,540,960),50);
+        art.frame(canvas,frames,0);
+        const interval = setInterval(() => art.frame(canvas,frames,performance.now()-started),50);
         const end = setTimeout(() => { if (recorder.state === "recording") recorder.stop(); },20000);
         try {
           const blob = await done;
@@ -390,11 +448,6 @@
       } finally { stream.getTracks().forEach(track => track.stop()); }
     });
   }
-  byId("shuffle").onclick = () => {
-    const next = countryCodes.filter(code => code !== country);
-    country = next[Math.floor(Math.random() * next.length)]; renderCountry();
-    if (result && position === 4) render();
-  };
   const languages = ["tr","en","es","pt","ar","fr","de","it","ja","ko","zh","ru","id","th"];
   for (const code of languages) {
     const label = new Intl.DisplayNames([code],{type:"language"}).of(code);
@@ -403,5 +456,6 @@
   byId("analysis-lang").value = getLang();
   new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
   localize();
+  art.ready.then(renderSamples);
   paymentReturn();
 })();

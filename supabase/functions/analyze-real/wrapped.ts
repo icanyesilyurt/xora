@@ -113,19 +113,30 @@ export async function collectWrapped({
   return {profile, end, posts: [...posts.values()].sort((a,b) => a.created_at.localeCompare(b.created_at))};
 }
 
-export function wrappedStats(posts: WrappedPost[]) {
+export function wrappedStats(posts: WrappedPost[], assignments: number[] = [], topicLabels: string[] = []) {
   const hours = Array<number>(24).fill(0);
   const days = Array<number>(7).fill(0);
   const months = Array<number>(12).fill(0);
   const formats = {original: 0, reply: 0, quote: 0};
+  const quarters = Array.from({length:4}, () => ({count:0,characters:0,formats:{original:0,reply:0,quote:0},topics:new Map<number,number>()}));
   const engagement = (p: WrappedPost) => Object.values(p.metrics).reduce((a,b) => a + b, 0);
-  for (const post of posts) {
+  for (const [index,post] of posts.entries()) {
     const d = new Date(post.created_at);
     hours[d.getUTCHours()]++;
     days[d.getUTCDay()]++;
     months[d.getUTCMonth()]++;
     formats[post.type]++;
+    const quarter = quarters[Math.floor(d.getUTCMonth()/3)];
+    quarter.count++;
+    quarter.characters += Array.from(post.text).length;
+    quarter.formats[post.type]++;
+    const topic = assignments[index];
+    if (topicLabels[topic]) quarter.topics.set(topic,(quarter.topics.get(topic) ?? 0) + 1);
   }
   const top = posts.reduce<WrappedPost | null>((a,b) => !a || engagement(b) > engagement(a) ? b : a, null);
-  return {hours, days, months, formats, bestPost: top && {id: top.id, date: top.created_at, metrics: top.metrics}};
+  return {hours, days, months, formats, quarters:quarters.map(quarter => {
+    const first = [...quarter.topics].sort((a,b)=>b[1]-a[1] || a[0]-b[0])[0];
+    return {count:quarter.count,avgLength:quarter.count ? Math.round(quarter.characters/quarter.count) : 0,
+      formats:quarter.formats,topic:first ? topicLabels[first[0]] : null};
+  }), bestPost: top && {id: top.id, date: top.created_at, metrics: top.metrics}};
 }

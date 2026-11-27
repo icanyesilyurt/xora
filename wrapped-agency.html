@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>XORA Wrapped for Agencies</title>
+<link rel="stylesheet" href="style.css"><link rel="stylesheet" href="wrapped.css">
+</head>
+<body class="wr-body wr-agency">
+<header class="wr-header">
+  <a class="wr-brand" href="index.html"><span class="wr-mark">X</span> XORA</a>
+  <nav class="wr-nav"><a href="wrapped.html">Wrapped</a><a href="#quote" data-wr="quote">Teklif al</a><button type="button" class="wr-switch lang-btn" id="langBtn">EN</button></nav>
+</header>
+<main class="wr-shell">
+  <section class="wr-agency-hero">
+    <div><p class="wr-kicker"><span></span> XORA / FOR AGENCIES</p><h1 data-wr="agencyHeadline">Her hesabın kendi yıl sonu hikâyesi.</h1><p class="wr-lede" data-wr="agencyIntro">İçerik üreticileri ve markalar için yüzlerce kişiselleştirilmiş Wrapped koleksiyonunu tek siparişte planlayın.</p><a class="wr-primary" href="#quote" data-wr="quote">Teklif al</a></div>
+    <div class="wr-agency-grid"><canvas data-sample="7" role="img" aria-label="Örnek final kartı"></canvas><canvas data-sample="4" role="img" aria-label="Örnek dönem kartı"></canvas><canvas data-sample="1" role="img" aria-label="Örnek konu kartı"></canvas><p data-wr="sample">Örnek koleksiyon</p></div>
+  </section>
+  <section class="wr-agency-details wr-section">
+    <div><h2 data-wr="agencyFormat">Paylaşmaya hazır teslimat</h2><p data-wr="agencyFormatText">Her uygun hesap için 16 PNG, dikey MP4, banner ve ayrıntılı rapor. Toplu teslimatın biçimi, kapsamı ve takvimi teklifte belirtilir.</p></div>
+    <div><h2 data-wr="agencyBrand">Marka renkleri ve dil</h2><p data-wr="agencyBrandText">Teklifte renk paletini ve hedef dilleri belirtin. Marka uyarlaması ve white-label kapsamı gerekli onaylara bağlıdır.</p></div>
+    <div><h2 data-wr="agencyVolume">Adet üzerinden teklif</h2><p data-wr="agencyVolumeText">50–1.000 benzersiz hesap için CSV yükleyin. Ön tahmin profil adedi ve güncel birim ücret üzerinden hesaplanır.</p></div>
+    <div><h2 data-wr="agencyConsent">İzinle başlayan üretim</h2><p data-wr="agencyConsentText">Önce hesapları ve izinleri doğrularız. Ardından üretim kapsamı, tahmini teslim süresi ve teslim biçimi belirlenir.</p></div>
+  </section>
+  <section class="wr-section wr-purchase" id="quote">
+    <div class="wr-section-head"><p class="wr-kicker"><span></span> XORA / FOR AGENCIES</p><h2 data-wr="proposal">Koleksiyonunuz için teklif alın.</h2></div>
+    <div class="wr-checkout">
+      <form id="wrapped-agency"><label for="wrapped-csv" data-wr="csv">CSV · handle sütunu · 50–1.000 hesap</label><input type="file" id="wrapped-csv" accept=".csv,text/csv" required><button class="wr-primary" id="wrapped-quote" data-wr="requestQuote">Teklif talep et</button></form>
+      <p id="wrapped-agency-status" role="status"></p>
+    </div>
+  </section>
+  <footer class="wr-footer"><a class="wr-brand" href="index.html"><span class="wr-mark">X</span> XORA</a><a href="wrapped.html">XORA 2026 Wrapped</a><a href="legal.html?doc=privacy" data-wr="privacy">Gizlilik</a></footer>
+</main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="wrapped-art.js"></script><script src="wrapped.js"></script>
+</body>
+</html>

@@ -4,76 +4,116 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex">
-<title>XORA Wrapped 2026</title>
+<title>XORA 2026 Wrapped</title>
 <link rel="stylesheet" href="style.css">
 <link rel="stylesheet" href="wrapped.css">
 </head>
-<body>
-<header class="topbar">
-  <a href="index.html" class="logo">XO<span>RA</span></a>
-  <nav class="topnav">
-    <a href="credits.html" class="pill credits-pill">⚡ <b id="creditVal">0</b></a>
-    <a href="profile.html" class="pill" data-i18n="nav_profile">Profil</a>
-    <button type="button" class="pill lang-btn" id="langBtn">EN</button>
+<body class="wr-body">
+<header class="wr-header">
+  <a class="wr-brand" href="index.html" aria-label="XORA"><span class="wr-mark">X</span> XORA</a>
+  <nav class="wr-nav" aria-label="Wrapped">
+    <a href="#collection" data-wr="collection">Koleksiyon</a>
+    <a href="wrapped-agency.html" data-wr="agencies">Ajanslar</a>
+    <button type="button" class="wr-switch lang-btn" id="langBtn">EN</button>
   </nav>
 </header>
-<main class="page wrapped-page">
-  <section class="wrapped-hero">
-    <span>XORA · 2026</span>
-    <h1>Wrapped</h1>
-    <p id="wrapped-intro">X’teki yılın sekiz koleksiyon kartında.</p>
-    <form id="wrapped-form">
-      <label for="wrapped-handle" id="wrapped-handle-label">X kullanıcı adı</label>
-      <input class="handle-input" id="wrapped-handle" required maxlength="16" pattern="@?[A-Za-z0-9_]{1,15}" autocomplete="off" dir="ltr" placeholder="@handle">
-      <label for="wrapped-analysis-lang" id="wrapped-lang-label">Analiz dili</label>
-      <select id="wrapped-analysis-lang"></select>
-      <button class="btn" id="wrapped-submit">Wrapped’ı aç</button>
-    </form>
-    <p id="wrapped-status" role="status"></p>
-    <button class="btn" id="wrapped-pay" hidden></button>
+<main class="wr-main" id="wrapped-landing">
+  <section class="wr-hero">
+    <div class="wr-shell wr-hero-grid">
+      <div class="wr-hero-copy">
+        <p class="wr-kicker"><span></span> XORA / 2026</p>
+        <h1>2026<span>WRAPPED</span></h1>
+        <p class="wr-lede" data-wr="intro">X’teki yılın. Sekiz özgün kart, bir film ve sana özel bir koleksiyon.</p>
+        <div class="wr-actions">
+          <a class="wr-primary" href="#purchase" data-wr="buy">Koleksiyonunu al <b>· $10</b></a>
+          <button class="wr-quiet" id="wrapped-demo" type="button" data-wr="demo">Örneği izle</button>
+        </div>
+      </div>
+      <div class="wr-hero-art">
+        <div class="wr-orbit" aria-hidden="true"></div>
+        <canvas class="wr-fan wr-fan-left" data-sample="1" role="img" aria-label="Yılın konuları örnek kartı"></canvas>
+        <canvas class="wr-fan wr-fan-right" data-sample="4" role="img" aria-label="Dört dönem örnek kartı"></canvas>
+        <canvas class="wr-fan wr-fan-front" data-sample="0" role="img" aria-label="XORA Kimliği örnek kartı"></canvas>
+        <p class="wr-art-caption"><span></span><span data-wr="sample">Örnek koleksiyon</span> / @gecefrekansi</p>
+      </div>
+    </div>
+    <div class="wr-shell wr-hero-foot"><span>8 <small data-wr="storyCards">HİKÂYE KARTI</small></span><span>16 <small>PNG</small></span><span>1 <small data-wr="personalFilm">KİŞİSEL FİLM</small></span><a href="#collection" data-wr="explore">Koleksiyonu keşfet ↓</a></div>
   </section>
-  <section id="wrapped-result" hidden>
-    <p id="wrapped-scope"></p>
-    <article class="wrapped-card" id="wrapped-card" aria-live="polite"></article>
-    <div class="wrapped-tools">
-      <button class="pill" id="wrapped-prev" aria-label="Previous">‹</button>
-      <output id="wrapped-position"></output>
-      <button class="pill" id="wrapped-next" aria-label="Next">›</button>
-      <button class="pill" id="wrapped-portrait">PNG · 1080 × 1920</button>
-      <button class="pill" id="wrapped-square">PNG · 1080 × 1080</button>
-      <button class="pill" id="wrapped-banner">PNG · 1500 × 500</button>
-      <button class="pill" id="wrapped-zip">ZIP</button>
-      <button class="pill" id="wrapped-video" hidden>MP4</button>
-      <button class="pill" id="wrapped-report">Rapor</button>
+
+  <section class="wr-shell wr-section" id="collection">
+    <div class="wr-section-head"><p class="wr-kicker"><span></span> <span data-wr="sample">Örnek koleksiyon</span></p><h2 data-wr="chapters">Sekiz kart. Bir yıl.</h2></div>
+    <div class="wr-gallery" id="wrapped-gallery" aria-label="Sekiz örnek Wrapped kartı"></div>
+  </section>
+
+  <section class="wr-shell wr-section wr-film">
+    <div class="wr-film-media"><canvas id="wrapped-film-canvas" role="img" aria-label="Wrapped filminin önizlemesi"></canvas><button type="button" id="wrapped-film-play" class="wr-play" aria-label="Örnek filmi oynat">▶</button></div>
+    <div class="wr-film-copy">
+      <p class="wr-kicker"><span></span> 00:20 · 9:16</p><h2 data-wr="filmTitle">Yılın kısa filmi.</h2>
+      <p data-wr="filmText">Koleksiyonunun hareketli özeti. Dikey formatta, paylaşmaya hazır.</p>
+      <ul class="wr-inventory">
+        <li><strong>16 PNG</strong><span data-wr="exports">Her kartın dikey ve kare sürümü</span></li>
+        <li><strong>1 MP4</strong><span data-wr="videoExport">Kişiselleştirilmiş dikey video</span></li>
+        <li><strong>1 BANNER</strong><span>1500 × 500</span></li>
+        <li><strong>1 <span data-wr="report">RAPOR</span></strong><span data-wr="reportText">Ayrıntılı analiz ve örneklem bilgisi</span></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="wr-shell wr-section wr-purchase" id="purchase">
+    <div class="wr-section-head"><p class="wr-kicker"><span></span> XORA / WRAPPED</p><h2 data-wr="purchaseTitle">Sıra senin yılında.</h2><p data-wr="purchaseText">X kullanıcı adını gir ve koleksiyonunu oluştur.</p></div>
+    <div class="wr-checkout">
+      <div class="wr-price">$10 <small>USD</small></div>
+      <form id="wrapped-form">
+        <label for="wrapped-handle" data-wr="handle">X kullanıcı adı</label>
+        <input id="wrapped-handle" required maxlength="16" pattern="@?[A-Za-z0-9_]{1,15}" autocomplete="off" dir="ltr" placeholder="@kullaniciadi">
+        <label for="wrapped-analysis-lang" data-wr="language">Analiz dili</label>
+        <select id="wrapped-analysis-lang"></select>
+        <button class="wr-primary" id="wrapped-submit" data-wr="submit">Satın almaya devam et</button>
+      </form>
+      <p id="wrapped-status" role="status"></p>
+      <button class="wr-primary" id="wrapped-pay" hidden></button>
+    </div>
+  </section>
+  <footer class="wr-shell wr-footer"><a class="wr-brand" href="index.html"><span class="wr-mark">X</span> XORA</a><a href="wrapped-agency.html" data-wr="agencyFooter">Ajanslar için Wrapped</a><a href="legal.html?doc=privacy" data-wr="privacy">Gizlilik</a></footer>
+</main>
+
+<dialog class="wr-story" id="wrapped-result" aria-labelledby="wrapped-story-title">
+  <div class="wr-story-head">
+    <div><div class="wr-brand" id="wrapped-story-title">XORA / WRAPPED</div><p id="wrapped-scope"></p></div>
+    <button class="wr-icon-button" id="wrapped-close" aria-label="Hikâyeyi kapat" type="button">×</button>
+  </div>
+  <nav class="wr-progress" id="wrapped-progress" aria-label="Kartlar"></nav>
+  <div class="wr-stage">
+    <button class="wr-icon-button wr-step" id="wrapped-prev" aria-label="Önceki kart" type="button">‹</button>
+    <figure class="wr-chapter">
+      <canvas id="wrapped-card" role="img" aria-describedby="wrapped-card-description"></canvas>
+      <figcaption id="wrapped-card-description" class="wr-sr" aria-live="polite"></figcaption>
+    </figure>
+    <button class="wr-icon-button wr-step" id="wrapped-next" aria-label="Sonraki kart" type="button">›</button>
+  </div>
+  <div class="wr-story-bottom">
+    <p class="wr-story-caption"><output id="wrapped-position"></output> <a id="wrapped-post-link" hidden target="_blank" rel="noopener noreferrer" data-wr="openX">X’te aç</a></p>
+    <div class="wr-story-actions">
+      <button class="wr-quiet" id="wrapped-portrait" type="button" data-wr="png">Kartı indir</button>
+      <button class="wr-quiet" id="wrapped-square" type="button" data-wr="square">Kare PNG</button>
+      <button class="wr-quiet" id="wrapped-share-toggle" type="button" data-wr="share">Paylaş</button>
+    </div>
+    <div class="wr-story-actions wr-final-tools" id="wrapped-final" hidden>
+      <button class="wr-primary" id="wrapped-zip" type="button" data-wr="downloadAll">Koleksiyonu indir</button>
+      <button class="wr-quiet" id="wrapped-banner" type="button">Banner</button>
+      <button class="wr-quiet" id="wrapped-video" type="button" hidden>MP4</button>
+      <button class="wr-quiet" id="wrapped-report" type="button" data-wr="report">Rapor</button>
     </div>
     <p id="wrapped-export-status" role="status"></p>
-    <details class="wrapped-share">
-      <summary id="wrapped-share-title">Final kartını paylaş</summary>
-      <label><input id="wrapped-share-consent" type="checkbox"> <span id="wrapped-share-note">Final kartı ve kullanıcı adım bağlantıya sahip herkes tarafından görülebilir.</span></label>
-      <button class="pill" id="wrapped-share-button">Paylaşım bağlantısı oluştur</button>
+    <div class="wr-share" id="wrapped-share-panel" hidden>
+      <label><input id="wrapped-share-consent" type="checkbox"> <span data-wr="shareNote">Bu kartı ve X kullanıcı adımı bağlantıya sahip herkes görebilir.</span></label>
+      <button class="wr-quiet" id="wrapped-share-button" type="button" data-wr="shareLink">Paylaşım bağlantısı oluştur</button>
       <p id="wrapped-share-status" role="status"></p>
-    </details>
-  </section>
-  <section class="wrapped-section">
-    <h2 id="wrapped-fun-title">X Profilin Hangi Ülke?</h2>
-    <p id="wrapped-country" aria-live="polite"></p>
-    <p id="wrapped-fun-note"></p>
-    <button class="pill" id="wrapped-shuffle">Yeniden karıştır</button>
-  </section>
-  <section class="wrapped-section">
-    <h2 id="wrapped-agency-title">Ajans teklif talebi</h2>
-    <form id="wrapped-agency">
-      <label for="wrapped-csv" id="wrapped-csv-label">CSV · handle</label>
-      <input type="file" id="wrapped-csv" accept=".csv,text/csv" required>
-      <button class="pill" id="wrapped-quote">Teklif talep et</button>
-    </form>
-    <p id="wrapped-agency-status" role="status"></p>
-  </section>
-</main>
+    </div>
+  </div>
+</dialog>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js"></script>
-<script src="app.js"></script>
-<script src="card.js"></script>
-<script src="wrapped.js"></script>
+<script src="config.js"></script><script src="app.js"></script><script src="card.js"></script>
+<script src="wrapped-art.js"></script><script src="wrapped.js"></script>
 </body>
 </html>

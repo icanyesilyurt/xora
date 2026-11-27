@@ -607,7 +607,6 @@ async function wrappedRequest(req: Request, body: any) {
       Math.floor(i*posts.length/Math.min(POST_LIMIT,posts.length)));
     const evidence = indices.map(i => posts[i]);
     const input = analysisUserInput({},evidence);
-    const stats = wrappedStats(posts);
     const signals = computeSignals(posts);
     const base = analysisSchema();
     const extras = ["nickname","tagline","character","work","character_reason","cartoon","cartoon_reason","slogan","style","period_notes"] as const;
@@ -642,6 +641,7 @@ async function wrappedRequest(req: Request, body: any) {
       if (!Number.isInteger(i) || i < -1 || i >= topics.length) throw new Error("wrapped_invalid_analysis");
       if (i >= 0) topics[i].count++;
     }
+    const stats = wrappedStats(posts,raw.topic_assignments,topics.map((t:{label:string})=>t.label));
     const mirror = buildRealResult(handle,"mirror",signals,locale,serious,{
       text:name,tagline,icon:"✦",source:"ai",attempts:1
     });
