@@ -72,7 +72,8 @@ function getSupabaseClient() {
     auth: {
       persistSession: true,
       autoRefreshToken: true,
-      detectSessionInUrl: false
+      detectSessionInUrl: false,
+      flowType: cfg.WRAPPED_PURCHASE_ENABLED === true && /^\/wrapped(?:\.html)?$/.test(window.location.pathname) ? "pkce" : "implicit"
     }
   });
   return xoraSupabase;

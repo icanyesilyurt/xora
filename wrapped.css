@@ -61,6 +61,8 @@
 .wr-checkout label{font-size:.85rem;color:var(--muted)}
 .wr-checkout input,.wr-checkout select{width:100%;padding:12px;min-height:44px;border:1px solid var(--line);border-radius:6px;background:#0c0b09;color:var(--paper);font:inherit}
 .wr-checkout form button{margin-top:8px}
+.wr-checkout .wr-consent{display:flex;align-items:flex-start;gap:8px}
+.wr-checkout .wr-consent input{width:auto;min-height:0;margin:3px 0 0}
 .wr-checkout p:empty,.wr-story-bottom p:empty{display:none}
 .wr-footer{padding-block:28px 44px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;gap:20px 36px}
 .wr-agency-hero{padding-block:clamp(64px,11vw,150px)}

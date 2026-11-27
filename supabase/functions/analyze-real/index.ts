@@ -556,15 +556,13 @@ async function wrappedRequest(req: Request, body: any) {
   const locale = body.locale;
   if (!isRealLocale(locale)) return json({code:"bad_request"}, 400);
   const owned = () => service.from("xora_wrapped_jobs").select("*").eq("owner_id", user.id).eq("season",2026).eq("handle",handle);
-  const lookup = await owned().maybeSingle();
+  let lookup = await owned().maybeSingle();
   if (lookup.error) return json({code:"wrapped_unavailable"},503);
-  const job = lookup.data;
-  if (!job) return json({code:"wrapped_invitation_required"},403);
-  if (job.state === "done") return json({status:"ok",result:job.result});
-  if (!job.consent_at || Date.parse(job.consent_at) > Date.now() || !["ready","awaiting_payment"].includes(job.state)) {
-    return json({code:"wrapped_" + job.state},409);
-  }
-  if (!/^\d+$/.test(job.profile_id ?? "")) return json({code:"wrapped_invitation_required"},403);
+  if (lookup.data?.state === "done") return json({status:"ok",result:lookup.data.result});
+  if (lookup.data?.state === "failed") return json({code:"wrapped_failed"},409);
+  const mayCreate = !lookup.data && body.consent === true &&
+    Deno.env.get("XORA_WRAPPED_CHECKOUT_ENABLED") === "true";
+  if (!lookup.data && !mayCreate) return json({code:"wrapped_invitation_required"},403);
   const bearer = Deno.env.get("X_BEARER_TOKEN");
   const inputRate = Number(Deno.env.get("XORA_WRAPPED_AI_INPUT_MICROS_PER_MILLION"));
   const outputRate = Number(Deno.env.get("XORA_WRAPPED_AI_OUTPUT_MICROS_PER_MILLION"));
@@ -576,11 +574,36 @@ async function wrappedRequest(req: Request, body: any) {
     return json({code:"wrapped_unavailable"},503);
   }
   try { getAIConfig(); } catch { return json({code:"wrapped_unavailable"},503); }
+  const maxPosts = Math.min(298,Math.floor((Math.min(cfg.x_limit,cfg.total_limit-cfg.ai_call_ceiling)-cfg.user_read_cost)/cfg.post_read_cost));
+  if (maxPosts < 10) return json({code:"wrapped_budget_exceeded"},503);
+  if (mayCreate) {
+    const created = await service.rpc("xora_wrapped_create_order",{p_owner:user.id,p_handle:handle,p_locale:locale});
+    if (created.error) {
+      const reason = created.error.message;
+      if (reason === "wrapped_x_identity_required") return json({code:reason},403);
+      if (reason === "wrapped_order_conflict") return json({code:reason},409);
+      return json({code:"wrapped_unavailable"},503);
+    }
+    lookup = await owned().maybeSingle();
+  }
+  const job = lookup.data;
+  if (lookup.error || !job) return json({code:"wrapped_unavailable"},503);
+  if (job.state === "done") return json({status:"ok",result:job.result});
+  const staleStart = new Date(Date.now()-15*60*1000).toISOString();
+  if (job.state === "running" && job.started_at && Date.parse(job.started_at) < Date.parse(staleStart)) {
+    const expired = await service.from("xora_wrapped_jobs").update({state:"failed",error_code:"wrapped_analysis_timeout"})
+      .eq("id",job.id).eq("state","running").lt("started_at",staleStart).select("id").maybeSingle();
+    if (expired.data) return json({code:"wrapped_failed"},409);
+  }
+  if (!job.consent_at || Date.parse(job.consent_at) > Date.now() || !["ready","awaiting_payment"].includes(job.state)) {
+    return json({code:"wrapped_" + job.state},409);
+  }
+  if (!/^\d+$/.test(job.profile_id ?? "")) return json({code:"wrapped_invitation_required"},403);
   if (job.state === "awaiting_payment") {
     if (Deno.env.get("XORA_WRAPPED_CHECKOUT_ENABLED") !== "true") return json({code:"wrapped_unavailable"},503);
     return json({status:"payment_required",price_cents:cfg.individual_price_cents});
   }
-  const claimed = await service.from("xora_wrapped_jobs").update({state:"running",analysis_locale:locale})
+  const claimed = await service.from("xora_wrapped_jobs").update({state:"running",analysis_locale:locale,started_at:new Date().toISOString()})
     .eq("id",job.id).eq("owner_id",user.id).eq("state","ready").select("id").maybeSingle();
   if (claimed.error || !claimed.data) return json({code:"wrapped_running"},409);
   try {
@@ -596,8 +619,6 @@ async function wrappedRequest(req: Request, body: any) {
         if (settled.error) throw new Error("wrapped_budget_settlement");
       }};
     }
-    const maxPosts = Math.min(298,Math.floor((Math.min(cfg.x_limit,cfg.total_limit-cfg.ai_call_ceiling)-cfg.user_read_cost)/cfg.post_read_cost));
-    if (maxPosts < 10) throw new Error("wrapped_budget_exceeded");
     const {end,posts} = await collectWrapped({handle,bearer,now:Date.now(),maxPosts,reserve,bindProfile:async id => {
       if (id !== job.profile_id) throw new Error("wrapped_profile_unavailable");
     }});

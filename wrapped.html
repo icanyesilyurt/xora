@@ -75,9 +75,11 @@
         <input id="wrapped-handle" required maxlength="16" pattern="@?[A-Za-z0-9_]{1,15}" autocomplete="off" dir="ltr" placeholder="@kullaniciadi">
         <label for="wrapped-analysis-lang" data-wr="language">Analiz dili</label>
         <select id="wrapped-analysis-lang"></select>
+        <label class="wr-consent"><input id="wrapped-order-consent" type="checkbox" required><span data-wr="orderConsent">X hesabımın herkese açık 2026 gönderilerinin kişisel Wrapped koleksiyonum için işlenmesine izin veriyorum.</span></label>
         <button class="wr-primary" id="wrapped-submit" data-wr="submit">Satın almaya devam et</button>
       </form>
       <p id="wrapped-status" role="status"></p>
+      <button class="wr-primary" id="wrapped-link-x" type="button" data-wr="linkX" hidden>X hesabımı doğrula</button>
       <button class="wr-primary" id="wrapped-pay" hidden></button>
     </div>
   </section>

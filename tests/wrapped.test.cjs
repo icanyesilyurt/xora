@@ -4,6 +4,28 @@ const {readFileSync} = require("node:fs");
 const {edge} = require("./helpers.cjs");
 const {setup,q,role,A,B} = require("./db-setup.cjs");
 
+test("Wrapped orders bind an authenticated X identity and cannot be duplicated or forged", async () => {
+  const db = await setup();
+  try {
+    await db.exec("create table auth.identities(user_id uuid, provider text, provider_id text, identity_data jsonb, last_sign_in_at timestamptz)");
+    await db.exec(readFileSync("supabase/migrations/20261127120000_xora_wrapped.sql","utf8"));
+    await db.exec(readFileSync("supabase/migrations/20261127130000_xora_wrapped_orders.sql","utf8"));
+    const createOrder = (owner,handle) => q(db,"select xora_wrapped_create_order($1,$2,'tr') as id",[owner,handle]);
+    await assert.rejects(createOrder(A,"alice"),/wrapped_unavailable/);
+    await db.exec("update xora_wrapped_settings set live_enabled=true,post_read_cost=5000,user_read_cost=10000,ai_call_ceiling=500000");
+    await q(db,"insert into auth.identities values($1,'x','42','{\"preferred_username\":\"Alice\"}',now())",[A]);
+    await role(db,"authenticated",A);
+    await assert.rejects(createOrder(A,"alice"),/permission denied/);
+    await role(db,"service_role");
+    await assert.rejects(createOrder(B,"alice"),/wrapped_x_identity_required/);
+    await assert.rejects(createOrder(A,"bob"),/wrapped_x_identity_required/);
+    const [order] = await createOrder(A,"alice");
+    assert.deepEqual(await createOrder(A,"alice"),[order]);
+    assert.deepEqual(await q(db,"select profile_id, state, analysis_locale, consent_at is not null as consent from xora_wrapped_jobs"),
+      [{profile_id:"42",state:"awaiting_payment",analysis_locale:"tr",consent:true}]);
+  } finally { await db.close(); }
+});
+
 test("Wrapped date windows respect account age and the current year cutoff", () => {
   const {wrappedWindows} = edge();
   const midyear = wrappedWindows(Date.UTC(2026,6,5), "2026-05-14T18:00:00Z");

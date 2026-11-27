@@ -119,7 +119,7 @@
         var signupResult = await createLocalUser(username, email, password);
         if (!signupResult.success) throw new Error(signupResult.error);
         console.log("[XORA auth] signup result", signupResult.user);
-        window.location.href = "profile.html";
+        window.location.href = postLoginPage();
         return;
       }
 
@@ -131,7 +131,7 @@
         if (!signinResult.success) throw new Error(signinResult.error);
         console.log("[XORA auth] signin result", signinResult.user);
         toast(t("auth_success"));
-        window.location.href = "profile.html";
+        window.location.href = postLoginPage();
         return;
       }
     } catch (err) {
@@ -141,6 +141,15 @@
       submitBtn.disabled = false;
     }
   });
+
+  function postLoginPage() {
+    const query = new URLSearchParams(location.search);
+    if (query.get("next") !== "wrapped") return "profile.html";
+    const purchase = query.get("purchase") || "";
+    return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(purchase)
+      ? "wrapped.html?payment=return&purchase=" + purchase
+      : "wrapped.html#purchase";
+  }
 
   clearAuthInputs();
   setTimeout(clearAuthInputs, 50);

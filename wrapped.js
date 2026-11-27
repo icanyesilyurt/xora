@@ -19,6 +19,8 @@
     report:["Rapor","Report"],reportText:["Ayrıntılı analiz ve örneklem bilgisi","Detailed analysis and sample notes"],
     purchaseTitle:["Sıra senin yılında.","Now tell your year."],purchaseText:["X kullanıcı adını gir ve koleksiyonunu oluştur.","Enter your X username to create your collection."],
     handle:["X kullanıcı adı","X username"],language:["Analiz dili","Analysis language"],submit:["Satın almaya devam et","Continue to purchase"],
+    orderConsent:["X hesabımın herkese açık 2026 gönderilerinin kişisel Wrapped koleksiyonum için işlenmesine izin veriyorum.","I agree to the use of my public 2026 posts to produce my personal Wrapped collection."],
+    linkX:["X hesabımı doğrula","Verify my X account"],
     openX:["X’te aç","Open on X"],png:["Kartı indir","Download card"],square:["Kare PNG","Square PNG"],share:["Paylaş","Share"],
     downloadAll:["Koleksiyonu indir","Download collection"],shareNote:["Bu kartı ve X kullanıcı adımı bağlantıya sahip herkes görebilir.","Anyone with the link can view this card and my X username."],
     shareLink:["Paylaşım bağlantısı oluştur","Create a share link"],privacy:["Gizlilik","Privacy"],
@@ -330,9 +332,18 @@
     }finally{stream.getTracks().forEach(track=>track.stop());}
   }
 
-  async function sessionClient() {
+  async function sessionClient(backToWrapped = false) {
     await initSession();
-    if (!isLoggedIn()) { location.href = "auth.html"; return null; }
+    if (!isLoggedIn()) {
+      const next = new URLSearchParams();
+      if (backToWrapped) {
+        next.set("next","wrapped");
+        const purchase = new URLSearchParams(location.search).get("purchase");
+        if (purchase) next.set("purchase",purchase);
+      }
+      location.href = "auth.html" + (next.size ? "?" + next : "");
+      return null;
+    }
     return getSupabaseClient();
   }
 
@@ -380,16 +391,17 @@
     const button = byId("submit");
     button.disabled = true;
     byId("pay").hidden = true;
+    byId("link-x").hidden = true;
     offer = null;
     byId("share-consent").checked = false;
     byId("share-status").replaceChildren();
     byId("status").textContent = copy("Wrapped işleniyor…","Preparing your Wrapped…");
     try {
-      const client = await sessionClient();
+      const client = await sessionClient(true);
       if (!client) return;
       const handle = byId("handle").value;
       const response = await client.functions.invoke("analyze-real",{
-        body:{mode:"wrapped",handle,locale:byId("analysis-lang").value}
+        body:{mode:"wrapped",handle,locale:byId("analysis-lang").value,consent:byId("order-consent").checked}
       });
       if (!response.error && response.data?.status === "payment_required" && Number.isSafeInteger(response.data.price_cents)) {
         offer = {handle,amount:response.data.price_cents};
@@ -403,10 +415,21 @@
         const body = await response.error?.context?.json?.().catch(() => null);
         const messages = {
           wrapped_invitation_required:["Bu hesap için Wrapped erişimi henüz açılmadı.","Wrapped access is pending for this account."],
+          wrapped_x_identity_required:["Devam etmek için yazdığın X hesabını doğrula.","Verify the X account you entered to continue."],
+          wrapped_order_conflict:["Bu X profili için zaten bir sipariş bulunuyor.","An order already exists for this X profile."],
           wrapped_insufficient_posts:["Analiz için yeterli gönderi yok.","There are too few posts to produce an analysis."],
           wrapped_budget_exceeded:["Profilin üretim bütçesi doldu.","This profile has reached its production budget."]
         };
         byId("status").textContent = copy(...(messages[body?.code] || ["Wrapped şu anda kullanılamıyor.","Wrapped is currently unavailable."]));
+        if (body?.code === "wrapped_x_identity_required") byId("link-x").hidden = false;
+        if (["wrapped_failed","wrapped_insufficient_posts","wrapped_budget_exceeded","wrapped_rate_limited","wrapped_profile_unavailable","wrapped_analysis_failed"].includes(body?.code)) {
+          const refund = await client.functions.invoke(PAYMENT_FUNCTION,{body:{action:"refund_wrapped",handle,locale:getLang()}});
+          if (refund.data?.refund_state === "refunded") {
+            byId("status").textContent += " " + copy("Ücret iade edildi.","The payment was refunded.");
+          } else if (refund.error || refund.data?.refund_state) {
+            byId("status").textContent += " " + copy("İade durumu inceleniyor.","The refund status is being reviewed.");
+          }
+        }
         return;
       }
       openStory(response.data.result,0);
@@ -415,19 +438,64 @@
       byId("status").textContent = copy("Wrapped açılamadı.","Wrapped could not be opened.");
     } finally { button.disabled = false; }
   });
+  byId("link-x").onclick = async event => {
+    if (!purchaseEnabled) return;
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const client = await sessionClient(true);
+      if (!client) return;
+      const {data:{user}} = await client.auth.getUser();
+      if (!user) throw new Error("auth");
+      sessionStorage.setItem("xora_wrapped_link",JSON.stringify({
+        owner:user.id,handle:byId("handle").value,locale:byId("analysis-lang").value
+      }));
+      const returnUrl = new URL("/wrapped?link=x",location.origin).href;
+      const {error} = await client.auth.linkIdentity({provider:"x",options:{redirectTo:returnUrl}});
+      if (error) throw error;
+    } catch {
+      sessionStorage.removeItem("xora_wrapped_link");
+      byId("status").textContent = copy("X hesabı doğrulaması başlatılamadı.","Could not start X account verification.");
+    } finally { button.disabled = false; }
+  };
+
+  async function identityReturn() {
+    const params = new URLSearchParams(location.search);
+    if (params.get("link") !== "x") return;
+    history.replaceState(null,"",location.pathname+"#purchase");
+    const pending = sessionStorage.getItem("xora_wrapped_link");
+    sessionStorage.removeItem("xora_wrapped_link");
+    try {
+      const saved = pending && JSON.parse(pending);
+      const code = params.get("code");
+      if (!saved || !code) throw new Error("oauth");
+      const client = await sessionClient(true);
+      if (!client) return;
+      const before = await client.auth.getUser();
+      if (before.data.user?.id !== saved.owner) throw new Error("oauth");
+      const after = await client.auth.exchangeCodeForSession(code);
+      if (after.error || after.data.user?.id !== saved.owner) throw new Error("oauth");
+      byId("handle").value = saved.handle;
+      byId("analysis-lang").value = saved.locale;
+      byId("status").textContent = copy("X hesabı bağlandı. İznini onaylayıp devam et.","X account linked. Confirm consent to continue.");
+    } catch {
+      byId("status").textContent = copy("X hesabı doğrulanamadı.","Could not verify your X account.");
+    }
+  }
   byId("pay").onclick = async event => {
     if (!purchaseEnabled || !offer) return;
     const button = event.currentTarget;
     button.disabled = true;
     try {
-      const client = await sessionClient();
+      const client = await sessionClient(true);
       if (!client) return;
       const {data,error} = await client.functions.invoke(PAYMENT_FUNCTION,{body:{
         action:"create",package_id:"wrapped_2026",handle:offer.handle,locale:getLang(),expected_price_cents:offer.amount
       }});
       if (error || data?.status !== "ok") throw new Error("checkout");
-      sessionStorage.setItem("xora_wrapped_paid_handle",offer.handle);
-      if (/^https:\/\/([a-z0-9-]+\.)*iyzipay\.com(?:[/?#]|$)/.test(data.payment_page_url || "")) {
+      if (data.payment_status === "completed" && /^[0-9a-f-]{36}$/i.test(data.purchase_id || "")) {
+        location.assign("wrapped.html?payment=completed&purchase="+data.purchase_id);
+      } else if (/^https:\/\/([a-z0-9-]+\.)*iyzipay\.com(?:[/?#]|$)/.test(data.payment_page_url || "")) {
         location.assign(data.payment_page_url);
       } else if (!mountIyzicoCheckout(data.checkout_form_content)) throw new Error("checkout");
     } catch {
@@ -445,17 +513,26 @@
       return;
     }
     try {
-      const client = await sessionClient();
+      const client = await sessionClient(true);
       if (!client) return;
       const {data,error} = await client.functions.invoke(PAYMENT_FUNCTION,{body:{
         action:"verify",package_id:"wrapped_2026",purchase_id:purchase
       }});
       if (error || data?.status !== "ok") throw new Error("verify");
       if (data.payment_status === "completed") {
-        const handle = sessionStorage.getItem("xora_wrapped_paid_handle");
-        if (handle) byId("handle").value = handle;
+        if (!/^[a-z0-9_]{1,15}$/.test(data.handle || "")) throw new Error("verify");
+        byId("handle").value = data.handle;
+        if (languages.includes(data.analysis_locale)) {
+          byId("analysis-lang").value = data.analysis_locale;
+        }
         status.textContent = copy("Ödeme doğrulandı. Wrapped’ı açabilirsin.","Payment verified. You can open your Wrapped.");
-        history.replaceState(null,"",location.pathname);
+        const form = byId("form");
+        if (data.refund_state) {
+          status.textContent = data.refund_state === "refunded" ? copy("Ücret iade edildi.","The payment was refunded.")
+            : copy("İade durumu inceleniyor.","The refund status is being reviewed.");
+        } else {
+          form.dispatchEvent(new Event("submit",{cancelable:true}));
+        }
       } else {
         status.textContent = data.payment_status === "pending" ? copy("Ödeme doğrulaması bekleniyor.","Payment verification is pending.")
           : copy("Ödeme tamamlanmadı.","Payment did not complete.");
@@ -552,5 +629,8 @@
   new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
   localize();
   art.ready.then(()=>{renderSamples();renderComparison();});
-  if (purchaseEnabled) paymentReturn();
+  if (purchaseEnabled) {
+    identityReturn();
+    paymentReturn();
+  }
 })();

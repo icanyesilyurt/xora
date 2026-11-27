@@ -31,16 +31,23 @@ function supabaseFor(db){
     if(key!=='service-key') return {data:null,error:{message:'permission denied'}};
     const keys=Object.keys(args);
     try{const rows=await asService(()=>q(db,`select public.${name}(${keys.map((k,i)=>`${k}=>$${i+1}`).join(',')}) as r`,keys.map(k=>args[k])));return {data:rows[0].r,error:null};}
-    catch(e){return {data:null,error:{message:e.message}};}
+    catch(e){return {data:null,error:{message:e.message,code:e.code}};}
    },
    from(table){
-    const filters=[];let cols='*';
+    const filters=[];let cols='*', updates;
     const qb={select(c){cols=c;return qb;},eq(col,val){filters.push([col,val]);return qb;},
+     is(col,val){assert.equal(val,null);filters.push([col,null]);return qb;},
+     update(values){updates=Object.entries(values);return qb;},
      async maybeSingle(){
-      const where=filters.map((f,i)=>`${f[0]}=$${i+1}`).join(' and ');
-      const rows=await asService(()=>q(db,`select ${cols} from public.${table}${where?' where '+where:''} limit 1`,filters.map(f=>f[1])));
+      const params=[];
+      const where=filters.map(([key,value])=>value===null ? key+' is null' : key+'=$'+params.push(value)).join(' and ');
+      const clauses=where?' where '+where:'';
+      const sql=updates
+        ? `update public.${table} set ${updates.map(([key,value])=>key+'=$'+params.push(value)).join(',')}${clauses} returning ${cols}`
+        : `select ${cols} from public.${table}${clauses} limit 1`;
+      const rows=await asService(()=>q(db,sql,params));
       return {data:rows[0]||null,error:null};
-     }};
+     },single(){return qb.maybeSingle();},then(resolve,reject){return qb.maybeSingle().then(resolve,reject);}};
     return qb;
    }
   };
@@ -66,6 +73,10 @@ function iyzicoMock(){
    const ok={status:'success',paymentStatus:'SUCCESS',fraudStatus:1,paymentId:'pay-'+body.token,token:body.token,conversationId:body.conversationId,basketId:req&&req.basketId,
     price:req&&req.price,paidPrice:req&&req.paidPrice,currency:req&&req.currency,itemTransactions:req?[{itemId:req.basketItems[0].id,price:req.basketItems[0].price,paidPrice:req.basketItems[0].price}]:[]};
    return Response.json(state.detail?state.detail(ok):ok);
+  }
+  if(u.pathname==='/v2/payment/refund'){
+   const signature=crypto.createHmac('sha256',SECRET).update([body.paymentId,Number(body.price),body.currency,body.conversationId].join(':')).digest('hex');
+   return Response.json({...body,status:'success',signature});
   }
   throw new Error('unexpected path '+u.pathname);
  }
@@ -106,6 +117,39 @@ async function withFunction(run,{env,mock}={}){
   await run({db,fn,mock:m,logs});
  }finally{await db.close();}
 }
+
+test('Wrapped resumes checkout, verifies the owner on return and refunds a failed collection once',async()=>{
+ await withFunction(async({db,fn,mock})=>{
+  await db.exec(fs.readFileSync('supabase/migrations/20261127120000_xora_wrapped.sql','utf8'));
+  await db.exec(fs.readFileSync('supabase/migrations/20261127130000_xora_wrapped_orders.sql','utf8'));
+  await db.exec('update xora_wrapped_settings set live_enabled=true,post_read_cost=5000,user_read_cost=10000,ai_call_ceiling=500000');
+  await q(db,"insert into xora_wrapped_jobs(owner_id,handle,profile_id,consent_at,analysis_locale) values($1,'alice','42',now(),'tr')",[A]);
+  const request={action:'create',package_id:'wrapped_2026',handle:'alice',expected_price_cents:1000};
+  const init=await api(fn,request,A);
+  const purchase=await init.json();
+  assert.equal(init.status,200,JSON.stringify(purchase));
+  mock.state.detail=()=>({status:'success',paymentStatus:'PENDING'});
+  const resumed=await(await api(fn,request,A)).json();
+  assert.equal(resumed.purchase_id,purchase.purchase_id);
+  assert.equal(resumed.payment_page_url,purchase.payment_page_url);
+  assert.equal(mock.calls.filter(call=>call.path===INIT).length,1);
+  mock.state.detail=null;
+  const verify={action:'verify',package_id:'wrapped_2026',purchase_id:purchase.purchase_id};
+  assert.equal((await api(fn,verify,B)).status,404);
+  const verified=await(await api(fn,verify,A)).json();
+  assert.equal(verified.payment_status,'completed');
+  assert.equal(verified.handle,'alice');
+  assert.equal(verified.analysis_locale,'tr');
+  const refund={action:'refund_wrapped',handle:'alice'};
+  assert.equal((await(await api(fn,refund,A)).json()).refund_state,null);
+  await db.exec("update xora_wrapped_jobs set state='failed' where handle='alice'");
+  assert.equal((await(await api(fn,refund,B)).json()).refund_state,null);
+  assert.equal((await(await api(fn,refund,A)).json()).refund_state,'refunded');
+  assert.equal((await(await api(fn,refund,A)).json()).refund_state,'refunded');
+  assert.equal(mock.calls.filter(call=>call.path==='/v2/payment/refund').length,1);
+  assert.equal(await balance(db,A),100);
+ },{env:{...ENV,XORA_WRAPPED_LICENSE_APPROVED:'true',XORA_WRAPPED_CHECKOUT_ENABLED:'true'}});
+});
 
 test('credit package catalog is identical in the database, the edge function and the price UI',async()=>{
  await withFunction(async({db,fn})=>{

@@ -33,6 +33,7 @@ const WRAPPED_PACKAGE = "wrapped_2026";
 const IYZICO_LIVE_URL = "https://api.iyzipay.com";
 const INITIALIZE_PATH = "/payment/iyzipos/checkoutform/initialize/auth/ecom";
 const RETRIEVE_PATH = "/payment/iyzipos/checkoutform/auth/ecom/detail";
+const REFUND_PATH = "/v2/payment/refund";
 const REQUIRED_SECRETS = ["IYZICO_API_KEY", "IYZICO_SECRET_KEY", "IYZICO_BASE_URL"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -68,6 +69,16 @@ const cents = (v: unknown) => {
 };
 // iyzico expects decimal strings with a dot, e.g. "299.00".
 const price = (amount: number | string) => (cents(amount) / 100).toFixed(2);
+
+function hostedCheckoutUrl(value: unknown) {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" && !url.port && !url.username && !url.password &&
+        (url.hostname === "iyzipay.com" || url.hostname.endsWith(".iyzipay.com"))) return url.href;
+  } catch { /* Invalid provider URL. */ }
+  return null;
+}
 
 // ---------------------------------------------------------------------------------------------
 // iyzico client
@@ -262,9 +273,29 @@ async function createCheckout(req: Request, body: any) {
       !/^[a-z0-9_]{1,15}$/.test(handle) || !Number.isSafeInteger(body.expected_price_cents))) {
     return json({status:"error",code:"wrapped_payment_unavailable"},503);
   }
-  const begun = wrapped
-    ? await service.rpc("xora_wrapped_begin_checkout",{p_owner:user.id,p_handle:handle,p_expected_cents:body.expected_price_cents})
+  const beginWrapped = () => service.rpc("xora_wrapped_begin_checkout",{
+    p_owner:user.id,p_handle:handle,p_expected_cents:body.expected_price_cents
+  });
+  let begun = wrapped
+    ? await beginWrapped()
     : await service.rpc("xora_begin_credit_purchase", { p_user_id: user.id, p_package_id: body.package_id, p_referral_code: referralCode });
+  if (wrapped && begun.error?.code === "23505") {
+    const job = await service.from("xora_wrapped_jobs").select("id")
+      .eq("owner_id",user.id).eq("handle",handle).eq("season",2026).maybeSingle();
+    if (job.error || !job.data) return json({status:"error",code:"wrapped_payment_unavailable"},503);
+    const open = await service.from("xora_wrapped_payments").select(PURCHASE_COLUMNS+",checkout_url")
+      .eq("job_id",job.data.id).eq("user_id",user.id).eq("status","pending").maybeSingle();
+    if (open.error) return json({status:"error",code:"wrapped_payment_unavailable"},503);
+    if (open.data) {
+      const payment = await settlePurchase(service,open.data);
+      const url = hostedCheckoutUrl(open.data.checkout_url);
+      if (payment.status === "completed" || (payment.status === "pending" && url)) {
+        return json({status:"ok",purchase_id:open.data.id,payment_status:payment.status,payment_page_url:url});
+      }
+      if (payment.status === "pending") return json({status:"error",code:"wrapped_checkout_pending"},409);
+    }
+    begun = await beginWrapped();
+  }
   if (begun.error) {
     const code = /too_many_pending/.test(begun.error.message) ? "too_many_pending" : /unknown_package/.test(begun.error.message) ? "unknown_package" : "purchase_failed";
     return json({ status: "error", code }, code === "purchase_failed" ? 500 : 400);
@@ -305,15 +336,16 @@ async function createCheckout(req: Request, body: any) {
     await fail("initialize_failed");
     return json({ status: "error", code: "checkout_unavailable", provider_error: providerError }, 502);
   }
+  const paymentPage = hostedCheckoutUrl(data.paymentPageUrl);
   const attached = wrapped
-    ? await service.from("xora_wrapped_payments").update({provider_token:data.token})
+    ? await service.from("xora_wrapped_payments").update({provider_token:data.token,checkout_url:paymentPage})
       .eq("id",p.purchase_id).eq("status","pending").is("provider_token",null).select("id").single()
     : await service.rpc("xora_attach_credit_purchase_token", { p_purchase_id: p.purchase_id, p_token: data.token });
   if (attached.error) return json({ status: "error", code: "purchase_failed" }, 500);
   return json({
     status: "ok", purchase_id: p.purchase_id, package_id: p.package_id, credits: p.credits, sandbox: !cfg.live,
     checkout_form_content: typeof data.checkoutFormContent === "string" ? data.checkoutFormContent : null,
-    payment_page_url: typeof data.paymentPageUrl === "string" ? data.paymentPageUrl : null
+    payment_page_url: wrapped ? paymentPage : typeof data.paymentPageUrl === "string" ? data.paymentPageUrl : null
   });
 }
 
@@ -322,12 +354,64 @@ async function verifyPurchase(req: Request, body: any) {
   const user = await authenticatedUser(req);
   if (!user) return json({ status: "error", code: "unauthorized" }, 401);
   const service = serviceClient();
-  const found = await service.from(body?.package_id === WRAPPED_PACKAGE ? "xora_wrapped_payments" : "credit_purchases")
-    .select(PURCHASE_COLUMNS).eq("id", body.purchase_id).eq("user_id", user.id).maybeSingle();
+  const wrapped = body?.package_id === WRAPPED_PACKAGE;
+  const found = await service.from(wrapped ? "xora_wrapped_payments" : "credit_purchases")
+    .select(wrapped ? PURCHASE_COLUMNS + ",job_id,refund_state" : PURCHASE_COLUMNS)
+    .eq("id", body.purchase_id).eq("user_id", user.id).maybeSingle();
   if (found.error || !found.data) return json({ status: "error", code: "not_found" }, 404);
   let result;
   try { result = await settlePurchase(service, found.data); } catch { result = { status: found.data.status, credits: found.data.credits }; }
-  return json({ status: "ok", purchase_id: found.data.id, package_id: found.data.package_id, payment_status: result.status, credits: found.data.credits });
+  const response = {status:"ok",purchase_id:found.data.id,package_id:found.data.package_id,payment_status:result.status,credits:found.data.credits};
+  if (!wrapped || result.status !== "completed") return json(response);
+  const order = await service.from("xora_wrapped_jobs").select("handle,analysis_locale")
+    .eq("id",found.data.job_id).eq("owner_id",user.id).maybeSingle();
+  if (order.error || !order.data) return json({status:"error",code:"wrapped_order_missing"},503);
+  return json({...response,handle:order.data.handle,analysis_locale:order.data.analysis_locale,refund_state:found.data.refund_state});
+}
+
+async function refundWrapped(req: Request, body: any) {
+  const user = await authenticatedUser(req);
+  if (!user) return json({status:"error",code:"unauthorized"},401);
+  const handle = typeof body.handle === "string" ? body.handle.trim().replace(/^@/,"").toLowerCase() : "";
+  if (!/^[a-z0-9_]{1,15}$/.test(handle)) return json({status:"error",code:"bad_request"},400);
+  const service = serviceClient();
+  const job = await service.from("xora_wrapped_jobs").select("id").eq("owner_id",user.id)
+    .eq("season",2026).eq("handle",handle).eq("state","failed").maybeSingle();
+  if (job.error) return json({status:"error",code:"refund_unavailable"},503);
+  if (!job.data) return json({status:"ok",refund_state:null});
+  const find = () => service.from("xora_wrapped_payments").select("id,amount,currency,provider_payment_id,refund_state")
+    .eq("job_id",job.data.id).eq("user_id",user.id).eq("status","completed").maybeSingle();
+  const payment = await find();
+  if (payment.error) return json({status:"error",code:"refund_unavailable"},503);
+  if (!payment.data) return json({status:"ok",refund_state:null});
+  const p = payment.data;
+  if (p.refund_state) return json({status:"ok",refund_state:p.refund_state});
+  const cfg = iyzicoConfig();
+  const claimed = await service.from("xora_wrapped_payments").update({refund_state:"processing"})
+    .eq("id",p.id).is("refund_state",null).select("id").maybeSingle();
+  if (claimed.error) return json({status:"error",code:"refund_unavailable"},503);
+  if (!claimed.data) {
+    const latest = await find();
+    return json({status:"ok",refund_state:latest.data?.refund_state || "processing"});
+  }
+  let state = "review";
+  try {
+    const provider = await iyzicoRequest(REFUND_PATH,{
+      conversationId:p.id,paymentId:p.provider_payment_id,price:price(p.amount),currency:p.currency,
+      locale:body.locale === "tr" ? "tr" : "en"
+    });
+    if (provider.status === "success" && provider.conversationId === p.id &&
+        String(provider.paymentId) === p.provider_payment_id && provider.currency === p.currency &&
+        cents(provider.price) === cents(p.amount)) {
+      const signature = await hmacSha256Hex(cfg.secretKey,
+        [p.provider_payment_id,String(cents(p.amount)/100),p.currency,p.id].join(":"));
+      if (provider.signature === signature) state = "refunded";
+    }
+  } catch { /* Ambiguous provider results require reconciliation before retrying a financial mutation. */ }
+  const saved = await service.from("xora_wrapped_payments").update({refund_state:state})
+    .eq("id",p.id).eq("refund_state","processing");
+  if (saved.error) return json({status:"error",code:"refund_unavailable"},503);
+  return json({status:"ok",refund_state:state});
 }
 
 function siteRedirect(status: string, purchaseId?: string, wrapped = false) {
@@ -371,6 +455,7 @@ async function main(req: Request) {
   try {
     if (body?.action === "create") return await createCheckout(req, body);
     if (body?.action === "verify") return await verifyPurchase(req, body);
+    if (body?.action === "refund_wrapped") return await refundWrapped(req, body);
     return json({ status: "error", code: "bad_request" }, 400);
   } catch {
     return json({ status: "error", code: "internal_error" }, 500);
