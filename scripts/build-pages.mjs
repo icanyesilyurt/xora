@@ -6,7 +6,7 @@ import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } fr
 const PAGES = ["index.html", "mirror.html", "stalk.html", "match.html", "credits.html", "profile.html", "auth.html", "partner.html", "admin.html", "legal.html"];
 const ASSETS = ["app.js", "xora.js", "card.js", "config.js", "style.css", "legal.js"];
 PAGES.push("wrapped.html","wrapped-agency.html");
-ASSETS.push("wrapped.js","wrapped.css","wrapped-art.js");
+ASSETS.push("wrapped.js","wrapped.css","wrapped-art.js","wrapped-mp4.js");
 const STATIC = ["robots.txt","wrapped-eclipse.png"];
 const OUT = "dist";
 

@@ -950,11 +950,11 @@ test('Stalk cards show the Stalk copy and Mirror cards the Mirror copy, in HTML 
 test('Cloudflare Pages build publishes exactly the static site into dist/, and nothing else',()=>{
  const {execFileSync}=require('node:child_process');
  const out=execFileSync(process.execPath,['scripts/build-pages.mjs'],{encoding:'utf8'});
- assert.match(out,/12 pages, 9 assets/);
+ assert.match(out,/12 pages, 10 assets/);
  const files=fs.readdirSync('dist').sort();
- assert.deepEqual(files,['admin.html','app.js','auth.html','card.js','config.js','credits.html','index.html','legal.html','legal.js','match.html','mirror.html','partner.html','profile.html','robots.txt','stalk.html','style.css','wrapped-agency.html','wrapped-art.js','wrapped-eclipse.png','wrapped.css','wrapped.html','wrapped.js','xora.js']);
+ assert.deepEqual(files,['admin.html','app.js','auth.html','card.js','config.js','credits.html','index.html','legal.html','legal.js','match.html','mirror.html','partner.html','profile.html','robots.txt','stalk.html','style.css','wrapped-agency.html','wrapped-art.js','wrapped-eclipse.png','wrapped-mp4.js','wrapped.css','wrapped.html','wrapped.js','xora.js']);
  // Assets are copied byte for byte; pages only differ in the content-hash version on each asset reference.
- const crypto=require('node:crypto');const assets=['app.js','xora.js','card.js','config.js','style.css','legal.js','wrapped.js','wrapped.css','wrapped-art.js'];
+ const crypto=require('node:crypto');const assets=['app.js','xora.js','card.js','config.js','style.css','legal.js','wrapped.js','wrapped.css','wrapped-art.js','wrapped-mp4.js'];
  const ver=Object.fromEntries(assets.map(a=>[a,crypto.createHash('sha256').update(fs.readFileSync(a)).digest('hex').slice(0,10)]));
  const assetRef = new RegExp('\\b(?:href|src)="(' + assets.map(a => a.replace(".","\\.")).join("|") + ')([^"]*)"', 'g');
  const strip=h=>h.replace(assetRef,(all,asset,query)=>query ? all.replace(query,"") : all);

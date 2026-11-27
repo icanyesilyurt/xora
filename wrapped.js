@@ -184,7 +184,7 @@
         toggleFilm();
       };
       zip.onclick=()=>exportFile(zip,()=>exportCollection(profile),byId("compare-status"));
-      mp4.hidden=!videoMime;
+      mp4.hidden=!videoMime&&!deterministicVideo;
       mp4.onclick=()=>exportFile(mp4,()=>exportFilm(profile),byId("compare-status"));
     });
   }
@@ -292,11 +292,18 @@
 
   const videoMime=HTMLCanvasElement.prototype.captureStream &&
     ["video/mp4;codecs=avc1.42001f","video/mp4"].find(type=>window.MediaRecorder?.isTypeSupported(type));
+  let deterministicVideo=false;
   async function exportFilm(data) {
-    if(!videoMime)throw new Error("mp4_unavailable");
+    if(!videoMime&&!deterministicVideo)throw new Error("mp4_unavailable");
     const lang=getLang();
     const canvas=Object.assign(document.createElement("canvas"),{width:540,height:960});
     const frames=Array.from({length:art.count},(_,index)=>art.draw(document.createElement("canvas"),data,index,540,960,lang));
+    const filename="xora-wrapped-"+data.handle+"-2026-silent.mp4";
+    if(deterministicVideo){
+      const blob=await window.WrappedMP4.encode(canvas,art.duration,elapsed=>art.frame(canvas,frames,elapsed,data,lang));
+      textDownload(blob,filename);
+      return;
+    }
     art.frame(canvas,frames,0,data,lang);
     const stream=canvas.captureStream(20);
     try {
@@ -314,7 +321,7 @@
       try {
         const blob=await done;
         if(!blob.size)throw new Error("mp4_empty");
-        textDownload(blob,"xora-wrapped-"+data.handle+"-2026-silent.mp4");
+        textDownload(blob,filename);
       }finally{clearInterval(interval);clearTimeout(deadline);}
     }finally{stream.getTracks().forEach(track=>track.stop());}
   }
@@ -515,11 +522,14 @@
   }
   byId("report").onclick = () => textDownload(new Blob([reportText()],{type:"text/plain;charset=utf-8"}),"xora-wrapped-report.txt");
   byId("zip").onclick=event=>exportFile(event.currentTarget,()=>exportCollection(result));
-  if(videoMime){
-    const video=byId("video");
-    video.hidden=false;
-    video.onclick=event=>exportFile(video,()=>exportFilm(result));
-  }
+  const video=byId("video");
+  video.hidden=!videoMime;
+  video.onclick=()=>exportFile(video,()=>exportFilm(result));
+  window.WrappedMP4?.isSupported().then(supported=>{
+    deterministicVideo=supported;
+    video.hidden=!supported&&!videoMime;
+    renderComparison();
+  });
   const languages = ["tr","en","es","pt","ar","fr","de","it","ja","ko","zh","ru","id","th"];
   for (const code of languages) {
     const label = new Intl.DisplayNames([code],{type:"language"}).of(code);
