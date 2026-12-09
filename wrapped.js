@@ -292,12 +292,15 @@
     byId("price").hidden = true;
     submit.dataset.wr = "adminSubmit";
     form.querySelector('[data-wr="orderConsent"]').dataset.wr = "adminConsent";
-    initSession().then(async () => {
-      if (!isLoggedIn()) {
+    Promise.resolve().then(async () => {
+      const client = getSupabaseClient();
+      if (!client) throw new Error("supabase_unavailable");
+      const {data,error} = await client.auth.getSession();
+      if (error || !data.session) {
         byId("admin-login").hidden = false;
         return;
       }
-      const access = await getSupabaseClient().rpc("xora_is_admin");
+      const access = await client.rpc("xora_is_admin");
       if (access.error) throw access.error;
       if (access.data !== true) {
         status.textContent = copy("Bu işlem yönetici erişimi gerektirir.","This action requires administrator access.");
