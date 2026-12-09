@@ -3,7 +3,9 @@
   const byId = id => document.getElementById("wrapped-" + id);
   const copy = (tr, en) => getLang() === "tr" ? tr : en;
   const art = window.WrappedArt;
-  const adminEntry = new URLSearchParams(location.search).get("admin") === "1";
+  const query = new URLSearchParams(location.search);
+  const adminEntry = query.get("admin") === "1";
+  const analysisId = query.get("analysis");
   const outputLanguage = data => data.demo ? getLang() : data.locale;
   const purchaseEnabled = window.XORA_CONFIG?.WRAPPED_PURCHASE_ENABLED === true;
   const agencyQuoteEnabled = window.XORA_CONFIG?.WRAPPED_AGENCY_QUOTE_ENABLED === true;
@@ -297,7 +299,9 @@
       if (!client) throw new Error("supabase_unavailable");
       const {data,error} = await client.auth.getSession();
       if (error || !data.session) {
-        byId("admin-login").hidden = false;
+        const login = byId("admin-login");
+        if (/^\d+$/.test(analysisId || "")) login.href += "&analysis=" + analysisId;
+        login.hidden = false;
         return;
       }
       const access = await client.rpc("xora_is_admin");
@@ -452,7 +456,6 @@
     if (languages.includes(draft.locale)) byId("analysis-lang").value=draft.locale;
     if (payment.status !== "pending") sessionStorage.removeItem("xora_wrapped_checkout_form");
   }).catch(()=>{});
-  const analysisId=new URLSearchParams(location.search).get("analysis");
   if (/^\d+$/.test(analysisId || "")) {
     initSession().then(async()=>{
       const client=getSupabaseClient();
