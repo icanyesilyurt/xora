@@ -576,12 +576,12 @@ async function analyzeWrapped(service:any, handle:string, locale:Locale, cfg:any
     const base = analysisSchema();
     const extras = ["nickname","tagline","character","work","character_reason","cartoon","cartoon_reason","slogan","style","period_notes"] as const;
     const object = (properties:Record<string,unknown>) => ({type:"object",required:Object.keys(properties),additionalProperties:false,properties});
-    const postRef = {type:"integer",minimum:-1,maximum:297};
+    const postRef = {type:"integer",minimum:-1,maximum:posts.length-1};
     const string = {type:"string"};
     const schema = {...base, required:[...base.required,...extras,"topic_labels","topic_assignments","design_family","quarters","picks"],
       properties:{...base.properties,...Object.fromEntries(extras.map(key => [key,{type:"string"}])),
         topic_labels:{type:"array",maxItems:5,items:{type:"string"}},
-        topic_assignments:{type:"array",maxItems:298,items:{type:"integer",minimum:-1,maximum:4}},
+        topic_assignments:{type:"array",minItems:posts.length,maxItems:posts.length,items:{type:"integer",minimum:-1,maximum:4}},
         design_family:{type:"string",enum:[...WRAPPED_FAMILIES]},
         quarters:{type:"array",minItems:4,maxItems:4,items:object({title:string,style:string,review:string,post_ref:postRef})},
         picks:object(Object.fromEntries(WRAPPED_PICKS.map(category=>[category,postRef])))}};
@@ -592,7 +592,7 @@ async function analyzeWrapped(service:any, handle:string, locale:Locale, cfg:any
     if (new TextEncoder().encode(userInput).length > 180000) throw new Error("wrapped_input_too_large");
     const system = analysisSystemPrompt(REAL_LOCALES[locale].language).replace("recent posts","posts sampled across 2026")
         .replace("no jokes, no nicknames, no poetic or flattering copy","use restrained copy and keep every inference evidence-based")
-        + "\nNever infer sensitive personal traits, including politics, religion, ethnicity, health or nationality. Character matches are fictional and for entertainment, pick a film or television character and a separate cartoon character. Supply a two-word nickname, one-sentence tagline, style and slogan. Label up to five non-sensitive topics and supply one integer per annual_topics entry in order, using -1 when unclassified. Design family from writing only: pulse=energetic, holo=analytical or technical, cinema=storytelling, pop=playful or irreverent, editorial=concise or reflective, prestige=formal and polished. Return four quarters ordered Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec. With fewer than four entries or fewer than two dates in a quarter, use empty strings and -1. Otherwise write a creative title (70 chars), posting style (135), evidence-based review (220) and optionally nominate a quote_eligible index from that quarter. period_notes compares only supported quarters. For picks, use distinct quote_eligible annual indexes for funny, creative, thoughtful, memorable and signature posts. Use -1 when no good match. Never rewrite, quote, or manufacture source posts in your copy. Do not invent metrics.";
+        + "\nNever infer sensitive personal traits, including politics, religion, ethnicity, health or nationality. Character matches are fictional and for entertainment, pick a film or television character and a separate cartoon character. Supply a nickname with exactly two words made of letters or hyphens, a tagline of at most 140 characters, and a style and slogan of at most 220 characters each. For annual topics only, use up to five original, non-sensitive topic labels of at most 60 characters. Supply exactly one classification per annual_topics entry in its original order, with -1 for an unclassified entry and 0 for the first label. Keep every other editorial field under 220 characters. Avoid sample counts in narrative copy. Design family from writing only: pulse=energetic, holo=analytical or technical, cinema=storytelling, pop=playful or irreverent, editorial=concise or reflective, prestige=formal and polished. Return four quarters ordered Jan–Mar, Apr–Jun, Jul–Sep, Oct–Dec. With fewer than four entries or fewer than two dates in a quarter, use empty strings and -1. Otherwise write a creative title (70 chars), posting style (135), evidence-based review (220) and optionally nominate a quote_eligible index from that quarter. period_notes compares only supported quarters. For picks, use distinct quote_eligible annual indexes for funny, creative, thoughtful, memorable and signature posts. Use -1 when no good match. Never rewrite, quote, or manufacture source posts in your copy. Do not invent metrics.";
     const maxOutput = 5000;
     const inputUpper = new TextEncoder().encode(userInput + system + JSON.stringify(schema)).length + 4096;
     const upperCost = Math.ceil((inputUpper*inputRate + maxOutput*outputRate)/1000000);
@@ -601,27 +601,29 @@ async function analyzeWrapped(service:any, handle:string, locale:Locale, cfg:any
       system,user:userInput,schema,name:"xora_wrapped",maxOutputTokens:maxOutput,maxTokens:maxOutput,temperature:0.25
     });
     const serious = {...normalizeAnalysis(raw,evidence,{}),locale,ts:new Date().toISOString()};
-    const name = nicknameValid(raw.nickname);
-    const tagline = validCopy(raw.tagline,140);
-    if (!name || !tagline || !Array.isArray(raw.topic_labels) || raw.topic_labels.length > 5 ||
-        !Array.isArray(raw.topic_assignments) || raw.topic_assignments.length !== posts.length) {
-      throw new Error("wrapped_invalid_analysis");
-    }
-    const topics = raw.topic_labels.map((value:unknown) => ({label:validCopy(value,60),count:0}));
-    for (const i of raw.topic_assignments) {
-      if (!Number.isInteger(i) || i < -1 || i >= topics.length) throw new Error("wrapped_invalid_analysis");
-      if (i >= 0) topics[i].count++;
-    }
-    const stats = wrappedStats(posts,raw.topic_assignments,topics.map((t:{label:string})=>t.label));
-    const editorial = wrappedEditorial(posts,raw.topic_assignments,topics.map((t:{label:string})=>t.label),raw,validCopy);
+    const checkedCopy = (value:unknown, max:number) => {
+      try { return validCopy(value,max); } catch { return ""; }
+    };
+    const nickname = nicknameValid(raw.nickname);
+    const name = nickname || nicknameFallback(serious,locale).text;
+    const tagline = checkedCopy(raw.tagline,140);
+    const topics: {label:string;count:number}[] = raw.topic_labels.map((value:unknown) => ({label:checkedCopy(value,60),count:0}));
+    const assignments = Array.from({length:posts.length},(_,index) => {
+      const topic = raw.topic_assignments[index];
+      if (!Number.isInteger(topic) || !topics[topic]?.label) return -1;
+      topics[topic].count++;
+      return topic;
+    });
+    const stats = wrappedStats(posts,assignments,topics.map(topic=>topic.label));
+    const editorial = wrappedEditorial(posts,assignments,topics.map(topic=>topic.label),raw,validCopy);
     const mirror = buildRealResult(handle,"mirror",signals,locale,serious,{
-      text:name,tagline,icon:"✦",source:"ai",attempts:1
+      text:name,tagline,icon:"✦",source:nickname?"ai":"fallback",attempts:1
     });
     const result = {
       handle, locale, meta:{tier:"real",mode:"wrapped"}, nickname:mirror.nickname, tagline:mirror.tagline, icon:mirror.profile_emoji,
       scores:mirror.top_behaviors, rarity:mirror.rarity, comment:mirror.comment.mirror, stats, editorial,
       topics:topics.filter((t:{label:string;count:number}) => t.label && t.count).sort((a:any,b:any) => b.count-a.count),
-      words:signals.top_words, copy:Object.fromEntries(extras.map(field => [field,field === "period_notes" ? editorial.change : validCopy(raw[field],220)])),
+      words:signals.top_words, copy:Object.fromEntries(extras.map(field => [field,field === "period_notes" ? editorial.change : checkedCopy(raw[field],220)])),
       scope:{start:new Date(posts[0].created_at).toISOString(),end:new Date(Date.parse(posts[posts.length-1].created_at)+1).toISOString(),timezone:"UTC",sample:posts.length}
     };
     return result;
