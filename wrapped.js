@@ -10,7 +10,7 @@
   const purchaseEnabled = window.XORA_CONFIG?.WRAPPED_PURCHASE_ENABLED === true;
   const agencyQuoteEnabled = window.XORA_CONFIG?.WRAPPED_AGENCY_QUOTE_ENABLED === true;
   const get = value => value?.[result.locale] || "";
-  let result, position = 0, returnFocus;
+  let result, position = 0, returnFocus, adminAllowed = false;
   const labels = {
     collection:["Koleksiyon","Collection"],agencies:["Ajanslar","Agencies"],agencyFooter:["Ajanslar için Wrapped","Wrapped for agencies"],
     intro:["X’teki yılını keşfet.","Discover your year on X."],
@@ -242,7 +242,7 @@
       const next = new URLSearchParams();
       if (backToWrapped) {
         next.set("next","wrapped");
-        if (adminEntry) next.set("admin","1");
+        if (adminEntry || adminAllowed) next.set("admin","1");
         const purchase = new URLSearchParams(location.search).get("purchase");
         if (purchase) next.set("purchase",purchase);
       }
@@ -286,40 +286,57 @@
   }
 
   const form=byId("form"), status=byId("status"), submit=byId("submit"), pay=byId("pay");
-  let adminAllowed = false;
-  submit.disabled=adminEntry || !purchaseEnabled;
-  if (!adminEntry && !purchaseEnabled) status.dataset.wr="salesPending";
+  const publicForm = !adminEntry && purchaseEnabled;
+  submit.disabled = true;
   if (adminEntry) {
     form.hidden = true;
     byId("price").hidden = true;
-    submit.dataset.wr = "adminSubmit";
-    form.querySelector('[data-wr="orderConsent"]').dataset.wr = "adminConsent";
-    Promise.resolve().then(async () => {
+  } else if (!publicForm) {
+    status.dataset.wr = "salesPending";
+  }
+
+  async function enableGeneration() {
+    try {
       const client = getSupabaseClient();
       if (!client) throw new Error("supabase_unavailable");
       const {data,error} = await client.auth.getSession();
-      if (error || !data.session) {
-        const login = byId("admin-login");
-        if (/^\d+$/.test(analysisId || "")) login.href += "&analysis=" + analysisId;
-        login.hidden = false;
+      if (error) throw error;
+      if (!data.session) {
+        if (adminEntry) {
+          const login = byId("admin-login");
+          if (/^\d+$/.test(analysisId || "")) login.href += "&analysis=" + analysisId;
+          login.hidden = false;
+        }
         return;
       }
       const access = await client.rpc("xora_is_admin");
       if (access.error) throw access.error;
       if (access.data !== true) {
-        status.textContent = copy("Bu işlem yönetici erişimi gerektirir.","This action requires administrator access.");
+        if (adminEntry) status.textContent = copy("Bu işlem yönetici erişimi gerektirir.","This action requires administrator access.");
         return;
       }
       adminAllowed = true;
       form.hidden = false;
-      submit.disabled = false;
-    }).catch(() => {
-      status.textContent = copy("Yönetici erişimi doğrulanamadı.","Could not verify administrator access.");
-    });
+      byId("price").hidden = true;
+      submit.dataset.wr = "adminSubmit";
+      form.querySelector('[data-wr="orderConsent"]').dataset.wr = "adminConsent";
+      delete status.dataset.wr;
+      status.textContent = "";
+      const languages = byId("analysis-lang");
+      for (const option of [...languages.options]) {
+        if (option.value !== "tr" && option.value !== "en") option.remove();
+      }
+      if (!languages.value) languages.value = "en";
+      localize();
+    } catch {
+      if (adminEntry) status.textContent = copy("Yönetici erişimi doğrulanamadı.","Could not verify administrator access.");
+    } finally {
+      submit.disabled = !(adminAllowed || publicForm);
+    }
   }
   form.addEventListener("submit",async event=>{
     event.preventDefault();
-    if (!(adminEntry ? adminAllowed : purchaseEnabled) || !form.reportValidity()) return;
+    if (!(adminAllowed || publicForm) || !form.reportValidity()) return;
     submit.disabled=true;
     pay.hidden=true;
     status.textContent="";
@@ -329,11 +346,11 @@
       const data=await requestRealAnalysis("wrapped",{
         handle:byId("handle").value.trim().replace(/^@/,"").toLowerCase(),
         locale:byId("analysis-lang").value,consent:byId("order-consent").checked,
-        ...(adminEntry ? {admin:true} : {})
+        ...(adminAllowed ? {admin:true} : {})
       });
       openStory(data,0);
     } catch(error) {
-      if (!adminEntry && error.message==="insufficient_credits") pay.hidden=false;
+      if (!adminAllowed && error.message==="insufficient_credits") pay.hidden=false;
       const wrappedErrors = {
         wrapped_unavailable: labels.salesPending,
         wrapped_license_pending: ["X veri işleme izni henüz etkin değil.","Permission to process X data is pending."],
@@ -448,7 +465,10 @@
   new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
   localize();
   art.ready.then(()=>{renderSamples();});
-  if (!adminEntry && purchaseEnabled) handlePaymentReturn().then(payment=>{
+  enableGeneration().then(() => {
+    if (adminAllowed || !publicForm) return null;
+    return handlePaymentReturn();
+  }).then(payment=>{
     if (!payment) return;
     const draft=JSON.parse(sessionStorage.getItem("xora_wrapped_checkout_form") || "null");
     if (!draft) return;
