@@ -34,10 +34,15 @@ test("Wrapped falls back to the same recent timeline when dated access is reject
 test("Wrapped uses the same debit, saved REAL analysis and idempotent refund",async()=>{
   const db=await setup();
   try{
-    for(const name of ["20261127120000_xora_wrapped","20261127130000_xora_wrapped_orders","20261127230000_xora_wrapped_real"]){
+    for(const name of ["20261127120000_xora_wrapped","20261127130000_xora_wrapped_orders","20261127230000_xora_wrapped_real","20261209020000_xora_admin_wrapped"]){
       await db.exec(readFileSync("supabase/migrations/"+name+".sql","utf8"));
     }
+    await db.query("insert into public.xora_admins(user_id) values ($1)",[A]);
+    const adminBegin=(user,ref)=>q(db,"select public.xora_begin_admin_wrapped($1,$2,'tr','[\"alice\"]') as value",[user,ref]);
+    await role(db,"authenticated",A);
+    await assert.rejects(adminBegin(A,"admin-hidden"),/permission denied/);
     await role(db,"service_role");
+    await assert.rejects(adminBegin(B,"admin-denied"),/not_admin/);
     const begin=ref=>q(db,"select public.xora_begin_real($1,$2,'wrapped','tr','[\"alice\"]') as value",[A,ref]);
     const complete=(ref,result)=>q(db,"select public.xora_complete_real($1,$2,$3) as value",[A,ref,result]);
     const failed=ref=>q(db,"select public.xora_fail_real($1,$2,'insufficient_posts') as value",[A,ref]);
@@ -52,6 +57,14 @@ test("Wrapped uses the same debit, saved REAL analysis and idempotent refund",as
     await failed("wrapped-no-posts");
     await failed("wrapped-no-posts");
     assert.equal(await balance(),70);
+    assert.deepEqual((await adminBegin(A,"admin-wrapped-fail"))[0].value,{status:"claimed",balance:70});
+    assert.equal((await adminBegin(A,"admin-other-tab"))[0].value.status,"pending");
+    await failed("admin-wrapped-fail");
+    assert.equal((await adminBegin(A,"admin-wrapped-retry"))[0].value.status,"claimed");
+    await complete("admin-wrapped-retry",result);
+    assert.equal((await adminBegin(A,"admin-wrapped-again"))[0].value.status,"succeeded");
+    assert.equal(await balance(),70);
+    assert.equal((await q(db,"select count(*)::integer n from credit_transactions where reference like '%admin-wrapped%'"))[0].n,0);
     await assert.rejects(q(db,"select xora_wrapped_create_order($1,'alice','tr')",[A]),/permission denied/);
   }finally{await db.close();}
 });

@@ -146,6 +146,7 @@
     const query = new URLSearchParams(location.search);
     if (query.get("next") === "wrapped-agency") return "wrapped-agency.html#quote";
     if (query.get("next") !== "wrapped") return "profile.html";
+    if (query.get("admin") === "1") return "wrapped.html?admin=1#purchase";
     const purchase = query.get("purchase") || "";
     return /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(purchase)
       ? "wrapped.html?payment=return&purchase=" + purchase

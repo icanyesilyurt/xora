@@ -3,6 +3,8 @@
   const byId = id => document.getElementById("wrapped-" + id);
   const copy = (tr, en) => getLang() === "tr" ? tr : en;
   const art = window.WrappedArt;
+  const adminEntry = new URLSearchParams(location.search).get("admin") === "1";
+  const outputLanguage = data => data.demo ? getLang() : data.locale;
   const purchaseEnabled = window.XORA_CONFIG?.WRAPPED_PURCHASE_ENABLED === true;
   const agencyQuoteEnabled = window.XORA_CONFIG?.WRAPPED_AGENCY_QUOTE_ENABLED === true;
   const get = value => value?.[result.locale] || "";
@@ -19,6 +21,8 @@
     purchaseTitle:["Sıra senin yılında.","Now tell your year."],purchaseText:["X kullanıcı adını gir ve koleksiyonunu oluştur.","Enter your X username to create your collection."],
     handle:["X kullanıcı adı","X username"],language:["Analiz dili","Analysis language"],submit:["Wrapped oluştur · 30 kredi","Generate Wrapped · 30 credits"],topup:["30 kredi al · 10 USD","Get 30 credits · $10 USD"],included:["12 aşama · 24 kart · Kişisel film","12 stories · 24 cards · Personal film"],working:["Wrapped hazırlanıyor…","Preparing your Wrapped…"],
     orderConsent:["Bu profilin herkese açık 2026 gönderilerini analiz ettirmek için gerekli izne sahibim.","I have permission to analyze this profile’s public 2026 posts."],
+    adminLogin:["Yönetici olarak giriş yap","Sign in as administrator"],adminSubmit:["Kredisiz Wrapped oluştur","Generate Wrapped without credits"],
+    adminConsent:["Herkese açık 2026 gönderilerinin Wrapped için OpenAI ile işlenmesine hesap sahibinin izni var.","The account owner has authorized OpenAI to process their public 2026 posts for Wrapped."],
     price:["30 kredi · 10 USD","30 credits · $10 USD"],
     openX:["X’te aç","Open on X"],png:["Kartı indir","Download card"],square:["Kare PNG","Square PNG"],share:["Paylaş","Share"],
     downloadAll:["Koleksiyonu indir","Download collection"],shareNote:["Bu kartı ve X kullanıcı adımı bağlantıya sahip herkes görebilir.","Anyone with the link can view this card and my X username."],
@@ -53,19 +57,19 @@
 
   function scopeLabel(data=result) {
     const {scope} = data;
-    const fmt = new Intl.DateTimeFormat(getLang(), {dateStyle:"medium",timeZone:"UTC"});
-    return copy("İncelenen gönderiler: ","Posts analyzed: ") + fmt.format(new Date(scope.start)) + " – " +
+    const fmt = new Intl.DateTimeFormat(outputLanguage(data), {dateStyle:"medium",timeZone:"UTC"});
+    return (outputLanguage(data) === "tr" ? "İncelenen gönderiler: " : "Posts analyzed: ") + fmt.format(new Date(scope.start)) + " – " +
       fmt.format(new Date(Date.parse(scope.end) - 1)) + " · UTC · " + scope.sample;
   }
 
   function renderCanvas(index,width,height,data=result) {
-    return art.draw(document.createElement("canvas"),data,index,width,height,getLang());
+    return art.draw(document.createElement("canvas"),data,index,width,height,outputLanguage(data));
   }
 
   function render(direction=1) {
-    const item = art.describe(result,position,getLang());
+    const item = art.describe(result,position,outputLanguage(result));
     const canvas = byId("card");
-    art.draw(canvas,result,position,540,960,getLang());
+    art.draw(canvas,result,position,540,960,outputLanguage(result));
     canvas.style.setProperty("--slide", direction < 0 ? "-24px" : "24px");
     canvas.classList.remove("wr-enter");
     void canvas.offsetWidth;
@@ -85,7 +89,7 @@
     links.replaceChildren(...posts.map(post=>Object.assign(document.createElement("a"),{textContent:post.label,href:post.link,target:"_blank",rel:"noopener noreferrer"})));
     links.hidden=!posts.length;
     [...byId("progress").children].forEach((button,index) => {
-      button.setAttribute("aria-label",art.describe(result,index,getLang()).label);
+      button.setAttribute("aria-label",art.describe(result,index,outputLanguage(result)).label);
       if(index===position) button.setAttribute("aria-current","step");
       else button.removeAttribute("aria-current");
     });
@@ -101,7 +105,7 @@
     render();
     byId("close").focus();
     art.ready.then(() => {
-      if (byId("result").open) art.draw(byId("card"),result,position,540,960,getLang());
+      if (byId("result").open) art.draw(byId("card"),result,position,540,960,outputLanguage(result));
     });
   }
 
@@ -168,8 +172,8 @@
 
   const png = canvas => new Promise((resolve,reject) => canvas.toBlob(blob => blob ? resolve(blob) : reject(new Error("png")),"image/png"));
   function reportText(data=result) {
-    const chapters=Array.from({length:art.count},(_,index)=>art.describeText(art.describe(data,index,getLang())));
-    return [scopeLabel(data),art.familyLabel(data,getLang()),data.comment?.[data.locale],...chapters].filter(Boolean).join("\n\n");
+    const chapters=Array.from({length:art.count},(_,index)=>art.describeText(art.describe(data,index,outputLanguage(data))));
+    return [scopeLabel(data),art.familyLabel(data,outputLanguage(data)),data.comment?.[data.locale],...chapters].filter(Boolean).join("\n\n");
   }
   async function exportFile(button,task,status=byId("export-status")) {
     button.disabled = true;
@@ -181,7 +185,7 @@
 
   async function exportCollection(data) {
     const files=[];
-    const lang=getLang();
+    const lang=outputLanguage(data);
     for(let i=0;i<art.count;i++){
       for(const [name,height] of [["portrait",1920],["square",1080]]){
         const canvas=art.draw(document.createElement("canvas"),data,i,1080,height,lang);
@@ -199,7 +203,7 @@
   let deterministicVideo=false;
   async function exportFilm(data) {
     if(!videoMime&&!deterministicVideo)throw new Error("mp4_unavailable");
-    const lang=getLang();
+    const lang=outputLanguage(data);
     const canvas=Object.assign(document.createElement("canvas"),{width:540,height:960});
     const frames=Array.from({length:art.count},(_,index)=>art.draw(document.createElement("canvas"),data,index,540,960,lang));
     const filename="xora-wrapped-"+data.handle+"-2026-silent.mp4";
@@ -236,6 +240,7 @@
       const next = new URLSearchParams();
       if (backToWrapped) {
         next.set("next","wrapped");
+        if (adminEntry) next.set("admin","1");
         const purchase = new URLSearchParams(location.search).get("purchase");
         if (purchase) next.set("purchase",purchase);
       }
@@ -279,11 +284,35 @@
   }
 
   const form=byId("form"), status=byId("status"), submit=byId("submit"), pay=byId("pay");
-  submit.disabled=!purchaseEnabled;
-  if (!purchaseEnabled) status.dataset.wr="salesPending";
+  let adminAllowed = false;
+  submit.disabled=adminEntry || !purchaseEnabled;
+  if (!adminEntry && !purchaseEnabled) status.dataset.wr="salesPending";
+  if (adminEntry) {
+    form.hidden = true;
+    byId("price").hidden = true;
+    submit.dataset.wr = "adminSubmit";
+    form.querySelector('[data-wr="orderConsent"]').dataset.wr = "adminConsent";
+    initSession().then(async () => {
+      if (!isLoggedIn()) {
+        byId("admin-login").hidden = false;
+        return;
+      }
+      const access = await getSupabaseClient().rpc("xora_is_admin");
+      if (access.error) throw access.error;
+      if (access.data !== true) {
+        status.textContent = copy("Bu işlem yönetici erişimi gerektirir.","This action requires administrator access.");
+        return;
+      }
+      adminAllowed = true;
+      form.hidden = false;
+      submit.disabled = false;
+    }).catch(() => {
+      status.textContent = copy("Yönetici erişimi doğrulanamadı.","Could not verify administrator access.");
+    });
+  }
   form.addEventListener("submit",async event=>{
     event.preventDefault();
-    if (!purchaseEnabled || !form.reportValidity()) return;
+    if (!(adminEntry ? adminAllowed : purchaseEnabled) || !form.reportValidity()) return;
     submit.disabled=true;
     pay.hidden=true;
     status.textContent="";
@@ -292,14 +321,23 @@
       byId("thinking").hidden=false;
       const data=await requestRealAnalysis("wrapped",{
         handle:byId("handle").value.trim().replace(/^@/,"").toLowerCase(),
-        locale:byId("analysis-lang").value,consent:byId("order-consent").checked
+        locale:byId("analysis-lang").value,consent:byId("order-consent").checked,
+        ...(adminEntry ? {admin:true} : {})
       });
       openStory(data,0);
     } catch(error) {
-      if (error.message==="insufficient_credits") pay.hidden=false;
-      status.textContent=error.message==="wrapped_unavailable" ? copy(...labels.salesPending)
-        : error.message==="wrapped_budget_exceeded" ? copy("Analiz maliyet sınırına ulaştı. Kullanılan krediler iade edildi.","The analysis reached its cost limit. Credits were restored.")
-        : realErrorMessage(error);
+      if (!adminEntry && error.message==="insufficient_credits") pay.hidden=false;
+      const wrappedErrors = {
+        wrapped_unavailable: labels.salesPending,
+        wrapped_license_pending: ["X veri işleme izni henüz etkin değil.","Permission to process X data is pending."],
+        wrapped_config_pending: ["Wrapped maliyet ayarları eksik.","Wrapped cost settings are incomplete."],
+        x_api_not_configured: ["X API bağlantısı yapılandırılmamış.","The X API connection is not configured."],
+        wrapped_x_credits: ["X API bakiyesi bu isteği karşılamıyor.","The X API balance could not cover this request."],
+        wrapped_budget_exceeded: ["Analiz maliyet sınırına ulaştı.","The analysis reached its cost limit."],
+        not_admin: ["Bu işlem yönetici erişimi gerektirir.","This action requires administrator access."]
+      };
+      const message = wrappedErrors[error.message];
+      status.textContent = message ? copy(...message) : realErrorMessage(error);
     } finally {
       byId("thinking").hidden=true;
       submit.disabled=false;
@@ -332,7 +370,7 @@
     try {
       const client = await sessionClient();
       if (!client) return;
-      const preview = renderSharePreview(renderCanvas(chapter,1080,1080,sharedResult),art.describe(sharedResult,chapter,getLang()).label,"XORA Wrapped 2026");
+      const preview = renderSharePreview(renderCanvas(chapter,1080,1080,sharedResult),art.describe(sharedResult,chapter,outputLanguage(sharedResult)).label,"XORA Wrapped 2026");
       const response = await client.functions.invoke("share-card",{body:{
         image:preview.toDataURL("image/jpeg",.78),mode:"wrapped",handle:sharedResult.handle,consent:true
       }});
@@ -394,16 +432,16 @@
     deterministicVideo=supported;
     video.hidden=!supported&&!videoMime;
   });
-  const languages = ["tr","en","es","pt","ar","fr","de","it","ja","ko","zh","ru","id","th"];
+  const languages = adminEntry ? ["tr","en"] : ["tr","en","es","pt","ar","fr","de","it","ja","ko","zh","ru","id","th"];
   for (const code of languages) {
     const label = new Intl.DisplayNames([code],{type:"language"}).of(code);
     byId("analysis-lang").add(new Option(label,code));
   }
-  byId("analysis-lang").value = getLang();
+  byId("analysis-lang").value = languages.includes(getLang()) ? getLang() : "en";
   new MutationObserver(localize).observe(document.documentElement,{attributes:true,attributeFilter:["lang"]});
   localize();
   art.ready.then(()=>{renderSamples();});
-  if (purchaseEnabled) handlePaymentReturn().then(payment=>{
+  if (!adminEntry && purchaseEnabled) handlePaymentReturn().then(payment=>{
     if (!payment) return;
     const draft=JSON.parse(sessionStorage.getItem("xora_wrapped_checkout_form") || "null");
     if (!draft) return;

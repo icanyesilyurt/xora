@@ -25,6 +25,7 @@
   <section class="wrapped-entry" id="purchase" aria-labelledby="wrapped-title">
     <h1 id="wrapped-title">X Wrapped 2026</h1>
     <p class="sub" data-wr="intro">X’teki yılını keşfet.</p>
+    <a class="btn" id="wrapped-admin-login" href="auth.html?next=wrapped&amp;admin=1" data-wr="adminLogin" hidden>Yönetici olarak giriş yap</a>
     <form id="wrapped-form">
       <label for="wrapped-handle" data-wr="handle">X kullanıcı adı</label>
       <input id="wrapped-handle" class="handle-input" required maxlength="16" pattern="@?[A-Za-z0-9_]{1,15}" autocomplete="off" spellcheck="false" dir="ltr" placeholder="@kullaniciadi">
@@ -34,7 +35,7 @@
       <button type="submit" class="btn" id="wrapped-submit" data-wr="submit" disabled>Wrapped oluştur · 30 kredi</button>
     </form>
     <p class="wrapped-includes" data-wr="included">12 aşama · 24 kart · Kişisel film</p>
-    <p class="wrapped-includes" data-wr="price">30 kredi · 10 USD</p>
+    <p class="wrapped-includes" id="wrapped-price" data-wr="price">30 kredi · 10 USD</p>
     <p id="wrapped-status" role="status"></p>
     <button class="btn btn-ghost" id="wrapped-pay" type="button" data-wr="topup" hidden>30 kredi al · 10 USD</button>
   </section>
